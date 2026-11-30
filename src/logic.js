@@ -778,6 +778,7 @@ export function parseCertCell(col, text) {
   if (col === 'basis') return parseBasis(raw);
   if (col === 'every') return parseEvery(raw);
   if (col === 'startDate' || col === 'maturityDate') return parseDateText(raw);
+  if (col === 'name') return raw;
   return null;
 }
 
@@ -908,4 +909,58 @@ export function certReconcile(acc, txs, transfers, today) {
     untiedCount += 1;
   }
   return { ledger, certTotal, diff: ledger - certTotal, openingGap, untiedEntries, untiedTransfers, untiedCount };
+}
+
+// First payout date of a schedule anchored on `anchor` and paid every `every`, strictly after `today`
+// (no back-dated interest is created when a schedule is re-anchored).
+export function nextAnchoredDate(anchor, every, today) {
+  const step = EVERY_MONTHS[every];
+  if (!anchor || !step) return undefined;
+  let k = 1;
+  while (addMonthsToDate(anchor, k * step) <= today && k < 600) k++;
+  return addMonthsToDate(anchor, k * step);
+}
+
+// Edit certificates from a table. `edits` are existing certificates with their new values
+// ({ certId, name?, value?, rate, rateBasis, every, startDate, maturityDate }); `creates` are new rows
+// (the terms buildCert takes). Changing the value of a certificate adjusts its starting value by the
+// difference to what it is worth today, so the account balance follows. A new payout frequency or
+// opening date re-anchors the schedule after today; nothing is back-dated and entries are never touched.
+export function applyCertTable(data, accountId, { edits = [], creates = [] }, today, includePast = false) {
+  let out = data;
+  let updated = 0;
+  let added = 0;
+  for (const e of edits) {
+    const acc = out.accounts.find((a) => a.id === accountId);
+    const cert = acc?.certs?.find((c) => c.id === e.certId);
+    if (!cert || cert.closed) continue;
+    const next = { ...cert };
+    if (e.name !== undefined && String(e.name).trim()) next.name = String(e.name).trim();
+    if (e.value !== undefined) {
+      const balance = certBalance(acc, cert, out.transactions, out.transfers, today);
+      if (Math.abs(e.value - balance) > 0.004) next.openingAmount = round2((cert.openingAmount || 0) + e.value - balance);
+    }
+    if (e.rate !== undefined) next.rate = e.rate;
+    if (e.rateBasis !== undefined) next.rateBasis = e.rateBasis;
+    if (e.maturityDate !== undefined) next.maturityDate = e.maturityDate || undefined;
+    if (e.startDate !== undefined) next.startDate = e.startDate || undefined;
+    const everyChanged = e.every !== undefined && e.every !== cert.every;
+    const startChanged = e.startDate !== undefined && (e.startDate || undefined) !== cert.startDate;
+    if (e.every !== undefined) next.every = e.every;
+    if (next.every === 'maturity') {
+      next.firstDate = undefined;
+    } else if (everyChanged || startChanged) {
+      next.firstDate = nextAnchoredDate(next.startDate || cert.firstDate, next.every, today) ?? cert.firstDate;
+    }
+    const keys = ['name', 'openingAmount', 'rate', 'rateBasis', 'every', 'startDate', 'maturityDate', 'firstDate'];
+    if (keys.some((k) => next[k] !== cert[k])) {
+      out = saveCert(out, accountId, next);
+      updated += 1;
+    }
+  }
+  for (const c of creates) {
+    out = saveCert(out, accountId, buildCert(c, today, includePast));
+    added += 1;
+  }
+  return { data: out, updated, added };
 }
