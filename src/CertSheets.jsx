@@ -227,6 +227,24 @@ export function CertDetail({ accId, certId, onClose, onEdit, onRedeem, onEditTx 
   );
 }
 
+// The unsaved table is kept in this browser (per certificates account) until it is added or cleared.
+function readDraft(key) {
+  try {
+    const d = JSON.parse(localStorage.getItem(key) || 'null');
+    return d && Array.isArray(d.rows) && d.rows.length ? d : null;
+  } catch {
+    return null;
+  }
+}
+function writeDraft(key, value) {
+  try {
+    if (value) localStorage.setItem(key, JSON.stringify(value));
+    else localStorage.removeItem(key);
+  } catch {
+    /* storage unavailable: the table just is not kept */
+  }
+}
+
 const COLS = ['value', 'rate', 'basis', 'startDate', 'maturityDate', 'every'];
 const COL_LABEL = { value: 'cert.value', rate: 'cert.rateShort', basis: 'cert.basisShort', startDate: 'cert.startDate', maturityDate: 'cert.maturityDate', every: 'cert.everyShort' };
 const blankRow = (patch = {}) => ({ key: newId(), value: '', rate: '', basis: '', startDate: '', maturityDate: '', every: '', ...patch });
@@ -254,9 +272,14 @@ export function BulkCertSheet({ accId, onClose }) {
   const today = isoDate();
   const cur = state.settings.currency;
   const others = state.accounts.filter((a) => !a.archived && a.id !== accId && a.type !== 'certificate');
-  const [rows, setRows] = useState([blankRow(), blankRow(), blankRow()]);
-  const [payTo, setPayTo] = useState(others[0]?.id ?? 'self');
-  const [includePast, setIncludePast] = useState(false);
+  const draftKey = `expense-tracker:cert-draft:${accId}`;
+  const draft = useRef(undefined);
+  if (draft.current === undefined) draft.current = readDraft(draftKey);
+  const [rows, setRows] = useState(draft.current?.rows ?? [blankRow(), blankRow(), blankRow()]);
+  const [payTo, setPayTo] = useState(draft.current?.payTo ?? others[0]?.id ?? 'self');
+  const [includePast, setIncludePast] = useState(draft.current?.includePast ?? false);
+  const [restored, setRestored] = useState(!!draft.current);
+  const [showErrors, setShowErrors] = useState(false);
   const [fillCol, setFillCol] = useState('value');
   const [fillText, setFillText] = useState('');
   const [fillMsg, setFillMsg] = useState('');
@@ -272,6 +295,11 @@ export function BulkCertSheet({ accId, onClose }) {
     pending.current = null;
     tableRef.current?.querySelector(`[data-r="${r}"][data-c="${c}"]`)?.focus();
   }, [rows]);
+
+  // Keep what has been typed, so closing the sheet, Back or a restart does not lose the table.
+  useEffect(() => {
+    writeDraft(draftKey, rows.some((r) => !rowBlank(r)) ? { rows, payTo, includePast } : null);
+  }, [rows, payTo, includePast, draftKey]);
 
   const update = (key, patch) => setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch } : r)));
   const addRow = () => {
@@ -349,8 +377,11 @@ export function BulkCertSheet({ accId, onClose }) {
   const total = filled.reduce((a, r) => a + (parseFloat(r.value) || 0), 0);
   const yearly = filled.reduce((a, r) => a + ((parseFloat(r.value) || 0) * (rowProblems(r).rate || rowProblems(r).basis ? 0 : annualRate(rowTerms(r)))) / 100, 0);
 
-  const save = () => {
-    const certs = filled.map((r) => {
+  const readyRows = filled.filter((r) => Object.keys(rowProblems(r)).length === 0);
+  const issues = rows.flatMap((r, i) => (rowBlank(r) ? [] : [{ n: i + 1, cols: COLS.filter((c) => problems[i][c]) }])).filter((x) => x.cols.length);
+
+  const saveRows = (list) => {
+    const certs = list.map((r) => {
       const value = parseFloat(r.value);
       const rate = parseFloat(r.rate);
       return buildCert(
@@ -360,12 +391,28 @@ export function BulkCertSheet({ accId, onClose }) {
       );
     });
     dispatch({ type: 'cert/saveMany', accountId: accId, certs });
+    // rows that were not added (incomplete ones) stay in the draft for next time
+    const rest = filled.filter((r) => !list.includes(r));
+    writeDraft(draftKey, rest.length ? { rows: rest, payTo, includePast } : null);
     toast(t('cert.bulkDone', { n: certs.length }));
     onClose();
   };
+  // The button always responds: it adds when everything is complete, otherwise it points at what is missing.
+  const save = () => {
+    if (valid) return saveRows(filled);
+    setShowErrors(true);
+    const first = issues[0];
+    if (first) tableRef.current?.querySelector(`[data-r="${first.n - 1}"][data-c="${COLS.indexOf(first.cols[0])}"]`)?.focus();
+    return undefined;
+  };
+  const startOver = () => {
+    setRows([blankRow(), blankRow(), blankRow()]);
+    setRestored(false);
+    setShowErrors(false);
+  };
 
   const cell = (r, i, col, c) => {
-    const bad = problems[i][col];
+    const bad = showErrors && problems[i][col];
     const common = { 'data-r': i, 'data-c': c, className: bad ? 'bad' : '', onKeyDown: (e) => onCellKey(e, i, c), onPaste: (e) => onCellPaste(e, i, c), 'aria-label': `${t(COL_LABEL[col])} ${i + 1}` };
     if (col === 'value' || col === 'rate') return <input {...common} inputMode="decimal" placeholder="0" value={r[col]} onChange={(e) => update(r.key, { [col]: numericOnly(e.target.value) })} />;
     if (col === 'startDate' || col === 'maturityDate') return <input {...common} type="date" value={r[col]} onChange={(e) => update(r.key, { [col]: e.target.value })} />;
@@ -380,6 +427,12 @@ export function BulkCertSheet({ accId, onClose }) {
 
   return (
     <Sheet title={t('cert.bulkTitle')} onClose={onClose}>
+      {restored && (
+        <div className="card notice">
+          <div>{t('cert.draftRestored')}</div>
+          <button className="btn secondary small" onClick={startOver}>{t('cert.startOver')}</button>
+        </div>
+      )}
       <div className="muted small">{t('cert.basisHelp')}</div>
       <Field label={t('cert.payTo')}>
         <select value={payTo} onChange={(e) => setPayTo(e.target.value)}>
@@ -457,8 +510,15 @@ export function BulkCertSheet({ accId, onClose }) {
       )}
 
       {filled.length > 0 && <div className="muted small bold">{t('cert.bulkSummary', { n: filled.length, total: fmt(total) + ' ' + cur, yearly: fmt(yearly) + ' ' + cur })}</div>}
-      {filled.length > 0 && !valid && <div className="small bad-text">{t('cert.bulkNeed')}</div>}
-      <button className="btn block" disabled={!valid} onClick={save}>{t('cert.bulkSave', { n: filled.length })}</button>
+      {filled.length > 0 && !valid && (
+        <div className="small bad-text" role="alert">
+          <div>{t('cert.bulkNeed')}</div>
+          {issues.slice(0, 4).map((x) => <div key={x.n} className="bold">{t('cert.rowIssue', { n: x.n, what: x.cols.map((c) => t(COL_LABEL[c])).join('، ') })}</div>)}
+          {issues.length > 4 && <div>…</div>}
+        </div>
+      )}
+      <button className="btn block" disabled={filled.length === 0} onClick={save}>{t('cert.bulkSave', { n: filled.length })}</button>
+      {!valid && readyRows.length > 0 && <button className="btn secondary" onClick={() => saveRows(readyRows)}>{t('cert.addReadyOnly', { n: readyRows.length })}</button>}
     </Sheet>
   );
 }

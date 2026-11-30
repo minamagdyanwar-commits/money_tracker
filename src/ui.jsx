@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { useApp } from './store.jsx';
 import { addMonths } from './logic.js';
 
@@ -27,13 +27,51 @@ export const Icon = ({ name, size = 24, sw = 2, className }) => (
   </svg>
 );
 
+// Back button support: opening a sheet adds a history entry, so Back closes the top sheet and stays in the app.
+// Closing a sheet from the screen (X, outside tap, Escape, saving) removes that entry again.
+const sheetStack = [];
+let ignorePops = 0;
+if (typeof window !== 'undefined') {
+  window.addEventListener('popstate', () => {
+    if (ignorePops > 0) {
+      ignorePops -= 1;
+      return;
+    }
+    const top = sheetStack[sheetStack.length - 1];
+    if (top) top.close();
+  });
+}
+
 export function Sheet({ title, onClose, children }) {
   const { t } = useApp();
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
   useEffect(() => {
-    const onKey = (e) => e.key === 'Escape' && onClose();
+    const onKey = (e) => e.key === 'Escape' && closeRef.current();
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+  }, []);
+  useEffect(() => {
+    const entry = { popped: false, close: () => { entry.popped = true; closeRef.current(); } };
+    sheetStack.push(entry);
+    try {
+      window.history.pushState({ sheet: true }, '');
+    } catch {
+      /* history not available: Back simply behaves as before */
+    }
+    return () => {
+      const i = sheetStack.indexOf(entry);
+      if (i >= 0) sheetStack.splice(i, 1);
+      if (!entry.popped) {
+        ignorePops += 1;
+        try {
+          window.history.back();
+        } catch {
+          ignorePops -= 1;
+        }
+      }
+    };
+  }, []);
   return (
     <div className="overlay" onClick={onClose}>
       <div className="sheet" role="dialog" aria-modal="true" aria-label={title} onClick={(e) => e.stopPropagation()}>

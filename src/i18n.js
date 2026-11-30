@@ -76,6 +76,8 @@ const ar = {
   'cert.timelineHint': 'كل شهادة من تاريخ فتحها لتاريخ استحقاقها. الجزء الغامق اللي عدّى، وخط النهارده بيوريك مكانك.', 'cert.valuesHint': 'قيمة كل شهادة ونسبتها من الإجمالي.',
   'cert.ladderHint': 'قيمة الشهادات اللي هتستحق في كل فترة. الأصفر استحق فعلًا ولسه ما اتفكّش.', 'cert.share': '{pct}% من الإجمالي', 'cert.chartEmpty': 'مفيش شهادات شغّالة تترسم.', 'cert.openEnded': 'من غير استحقاق',
   'cert.legendDone': 'عدّى', 'cert.legendLeft': 'فاضل', 'cert.legendDue': 'استحق', 'cert.maturesOn': 'يستحق {date}', 'cert.opened': 'فُتحت {date}',
+
+  'cert.rowIssue': 'صف {n}: ناقص {what}', 'cert.addReadyOnly': 'أضف الصفوف الكاملة بس ({n})', 'cert.draftRestored': 'رجّعنا الجدول اللي كنت بتكتبه ومكانش اتحفظ.', 'cert.startOver': 'ابدأ من الأول',
   'cert.section': 'الفائدة', 'cert.rate': 'نسبة الفائدة السنوية (%)', 'cert.every': 'بتتصرف كل', 'cert.monthly': 'شهر', 'cert.quarterly': '3 شهور', 'cert.semiannual': '6 شهور', 'cert.yearly': 'سنة', 'cert.maturity': 'في آخر المدة',
   'cert.first': 'أول فائدة بتاريخ', 'cert.start': 'تاريخ بداية الشهادة', 'cert.maturityDate': 'تاريخ الاستحقاق', 'cert.maturityOpt': 'تاريخ الاستحقاق (اختياري)',
   'cert.payTo': 'الفائدة بتتحط في', 'cert.reinvest': 'نفس الشهادة (تتراكم)', 'cert.fundFrom': 'اسحب المبلغ من حساب (اختياري، لشهادة جديدة)', 'cert.fundNone': 'لا',
@@ -225,6 +227,8 @@ const en = {
   'cert.timelineHint': 'Each certificate from its opening date to its maturity date. The dark part has passed and the line marks today.', 'cert.valuesHint': 'The value of each certificate and its share of the total.',
   'cert.ladderHint': 'How much matures in each period. Yellow has matured but is not redeemed yet.', 'cert.share': '{pct}% of total', 'cert.chartEmpty': 'No active certificates to chart.', 'cert.openEnded': 'No maturity date',
   'cert.legendDone': 'Elapsed', 'cert.legendLeft': 'Remaining', 'cert.legendDue': 'Matured', 'cert.maturesOn': 'Matures {date}', 'cert.opened': 'Opened {date}',
+
+  'cert.rowIssue': 'Row {n}: missing {what}', 'cert.addReadyOnly': 'Add only the complete rows ({n})', 'cert.draftRestored': 'Restored the table you were typing, which had not been saved.', 'cert.startOver': 'Start over',
   'cert.section': 'Interest', 'cert.rate': 'Annual interest rate (%)', 'cert.every': 'Paid every', 'cert.monthly': 'month', 'cert.quarterly': '3 months', 'cert.semiannual': '6 months', 'cert.yearly': 'year', 'cert.maturity': 'At maturity',
   'cert.first': 'First interest on', 'cert.start': 'Certificate start date', 'cert.maturityDate': 'Maturity date', 'cert.maturityOpt': 'Maturity date (optional)',
   'cert.payTo': 'Interest goes into', 'cert.reinvest': 'The certificate itself (compounds)', 'cert.fundFrom': 'Take the amount from an account (optional)', 'cert.fundNone': 'No',
