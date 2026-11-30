@@ -41,5 +41,6 @@ export function CertAccountInfo({ acc, cur }) {
   return <div className="small muted" style={{ marginTop: 4 }}>{t('cert.accountLine', { n: active, amt: fmt(sum.next30) + ' ' + cur })}</div>;
 }
 
-// Rate and schedule of one certificate, e.g. "18% per year · every month".
-export const certRateLine = (t, cert) => t('cert.rateLine', { rate: cert.rate, every: t('cert.' + cert.every) });
+// Rate, what it covers and the payout schedule, e.g. "18% per year · paid every month" or "45% for the whole term · paid at maturity".
+export const certRateLine = (t, cert) =>
+  t(cert.every === 'maturity' ? 'cert.rateLineMaturity' : 'cert.rateLine', { rate: cert.rate, basis: t('cert.basisText.' + (cert.rateBasis || 'year')), every: t('cert.' + cert.every) });

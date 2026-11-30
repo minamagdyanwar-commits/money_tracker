@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useApp } from './store.jsx';
-import { addDays, addMonthsToDate, bulkEditCerts, buildCert, certBalance, certSummary, dueInterestDates, fmt, isoDate, newId, parseCertLines } from './logic.js';
+import { RATE_BASES, addDays, addMonthsToDate, annualRate, bulkEditCerts, buildCert, certBalance, certSummary, dueInterestDates, fmt, interestFor, isoDate, newId, parseCertCell, parseCertLines } from './logic.js';
 import { Field, Sheet, numericOnly, parseAmount } from './ui.jsx';
 import { certRateLine } from './AccountBits.jsx';
 
@@ -18,6 +18,7 @@ export function CertForm({ accId, cert, onClose }) {
   const [amount, setAmount] = useState(cert?.openingAmount ? String(cert.openingAmount) : '');
   const [rate, setRate] = useState(cert?.rate ? String(cert.rate) : '');
   const [every, setEvery] = useState(cert?.every ?? 'monthly');
+  const [basis, setBasis] = useState(cert?.rateBasis ?? 'year');
   const [firstDate, setFirstDate] = useState(cert?.firstDate ?? addMonthsToDate(today, 1));
   const [startDate, setStartDate] = useState(cert?.startDate ?? today);
   const [maturityDate, setMaturityDate] = useState(cert?.maturityDate ?? '');
@@ -26,7 +27,8 @@ export function CertForm({ accId, cert, onClose }) {
   const [includePast, setIncludePast] = useState(false);
   const value = parseAmount(amount) || 0;
   const rateValue = parseAmount(rate);
-  const datesOk = every === 'maturity' ? startDate && maturityDate && maturityDate > startDate : firstDate;
+  const needsTerm = every === 'maturity' || basis === 'term';
+  const datesOk = (needsTerm ? startDate && maturityDate && maturityDate > startDate : firstDate) && (!maturityDate || !startDate || maturityDate > startDate);
   const valid = name.trim() && rateValue > 0 && datesOk && (editing || value > 0);
 
   const save = () => {
@@ -38,9 +40,10 @@ export function CertForm({ accId, cert, onClose }) {
       name: name.trim(),
       openingAmount: funded ? 0 : value,
       rate: rateValue,
+      rateBasis: basis,
       every,
       firstDate: every === 'maturity' ? undefined : firstDate,
-      startDate: every === 'maturity' ? startDate : cert?.startDate,
+      startDate: needsTerm ? startDate : cert?.startDate,
       maturityDate: maturityDate || undefined,
       payoutAccountId: payTo === 'self' ? '' : payTo,
       paid: cert?.paid ?? [],
@@ -82,21 +85,19 @@ export function CertForm({ accId, cert, onClose }) {
       <Field label={t('cert.rate')}>
         <input inputMode="decimal" placeholder="0" value={rate} onChange={(e) => setRate(numericOnly(e.target.value))} />
       </Field>
+      <div className="muted small">{t('cert.basis')}</div>
+      <div className="chips">
+        {RATE_BASES.map((k) => <button key={k} className={'chip' + (basis === k ? ' on' : '')} onClick={() => setBasis(k)}>{t('cert.basis.' + k)}</button>)}
+      </div>
       <div className="muted small">{t('cert.every')}</div>
       <div className="chips">
         {EVERY.map((k) => <button key={k} className={'chip' + (every === k ? ' on' : '')} onClick={() => setEvery(k)}>{t('cert.' + k)}</button>)}
       </div>
-      {every === 'maturity' ? (
-        <>
-          <Field label={t('cert.start')}><input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} /></Field>
-          <Field label={t('cert.maturityDate')}><input type="date" value={maturityDate} onChange={(e) => setMaturityDate(e.target.value)} /></Field>
-        </>
-      ) : (
-        <>
-          <Field label={t('cert.first')}><input type="date" value={firstDate} onChange={(e) => setFirstDate(e.target.value)} /></Field>
-          <Field label={t('cert.maturityOpt')}><input type="date" value={maturityDate} onChange={(e) => setMaturityDate(e.target.value)} /></Field>
-        </>
-      )}
+      <div className="muted small">{t('cert.basisHelp')}</div>
+      {needsTerm && <Field label={t('cert.startDate')}><input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} /></Field>}
+      {every !== 'maturity' && <Field label={t('cert.first')}><input type="date" value={firstDate} onChange={(e) => setFirstDate(e.target.value)} /></Field>}
+      <Field label={t(needsTerm ? 'cert.maturityDate' : 'cert.maturityOpt')}><input type="date" value={maturityDate} onChange={(e) => setMaturityDate(e.target.value)} /></Field>
+      {valid && <div className="small bold">{t('cert.colPayout')} {fmt(interestFor({ rate: rateValue, rateBasis: basis, every, startDate, maturityDate }, value || cert?.openingAmount || 0, every === 'maturity' ? maturityDate : today))} {cur}</div>}
       <Field label={t('cert.payTo')}>
         <select value={payTo} onChange={(e) => setPayTo(e.target.value)}>
           <option value="self">{t('cert.reinvest')}</option>
@@ -226,35 +227,144 @@ export function CertDetail({ accId, certId, onClose, onEdit, onRedeem, onEditTx 
   );
 }
 
-const blankRow = (patch = {}) => ({ key: newId(), name: '', value: '', rate: '', startDate: isoDate(), every: 'monthly', maturityDate: '', ...patch });
-const rowBlank = (r) => !r.value && !r.rate && !r.name;
-const rowValid = (r) => parseAmount(r.value) > 0 && parseAmount(r.rate) > 0 && r.startDate && (r.every !== 'maturity' || r.maturityDate > r.startDate) && (!r.maturityDate || r.maturityDate > r.startDate);
+// The unsaved table is kept in this browser (per certificates account) until it is added or cleared.
+function readDraft(key) {
+  try {
+    const d = JSON.parse(localStorage.getItem(key) || 'null');
+    return d && Array.isArray(d.rows) && d.rows.length ? d : null;
+  } catch {
+    return null;
+  }
+}
+function writeDraft(key, value) {
+  try {
+    if (value) localStorage.setItem(key, JSON.stringify(value));
+    else localStorage.removeItem(key);
+  } catch {
+    /* storage unavailable: the table just is not kept */
+  }
+}
 
-// Add many certificates at once: one row each (value, rate, date placed, payout frequency), or paste a list.
+const COLS = ['value', 'rate', 'basis', 'startDate', 'maturityDate', 'every'];
+const COL_LABEL = { value: 'cert.value', rate: 'cert.rateShort', basis: 'cert.basisShort', startDate: 'cert.startDate', maturityDate: 'cert.maturityDate', every: 'cert.everyShort' };
+const blankRow = (patch = {}) => ({ key: newId(), value: '', rate: '', basis: '', startDate: '', maturityDate: '', every: '', ...patch });
+const rowBlank = (r) => !r.value && !r.rate;
+const needsTerm = (r) => r.basis === 'term' || r.every === 'maturity';
+// What is wrong with a filled row, by column (an empty object means it is ready).
+const rowProblems = (r) => {
+  const p = {};
+  if (!(parseFloat(r.value) > 0)) p.value = true;
+  if (!(parseFloat(r.rate) > 0)) p.rate = true;
+  if (!r.basis) p.basis = true;
+  if (!r.every) p.every = true;
+  if (!r.startDate) p.startDate = true;
+  if (needsTerm(r) && !r.maturityDate) p.maturityDate = true;
+  if (r.startDate && r.maturityDate && r.maturityDate <= r.startDate) p.maturityDate = true;
+  return p;
+};
+const rowTerms = (r) => ({ rate: parseFloat(r.rate), rateBasis: r.basis || 'year', every: r.every, startDate: r.startDate, maturityDate: r.maturityDate });
+
+// Add many certificates at once as a table: one row per certificate. Type down a column (Enter goes to the
+// next row), paste a whole column or a block from Excel, or type a list for one column in the box above the table.
+// The rate basis (per year / for the whole term) and the payout frequency are chosen per row, never assumed.
 export function BulkCertSheet({ accId, onClose }) {
   const { state, dispatch, t, toast, accName } = useApp();
   const today = isoDate();
   const cur = state.settings.currency;
   const others = state.accounts.filter((a) => !a.archived && a.id !== accId && a.type !== 'certificate');
-  const [rows, setRows] = useState([blankRow(), blankRow()]);
-  const [payTo, setPayTo] = useState(others[0]?.id ?? 'self');
-  const [includePast, setIncludePast] = useState(false);
+  const draftKey = `expense-tracker:cert-draft:${accId}`;
+  const draft = useRef(undefined);
+  if (draft.current === undefined) draft.current = readDraft(draftKey);
+  const [rows, setRows] = useState(draft.current?.rows ?? [blankRow(), blankRow(), blankRow()]);
+  const [payTo, setPayTo] = useState(draft.current?.payTo ?? others[0]?.id ?? 'self');
+  const [includePast, setIncludePast] = useState(draft.current?.includePast ?? false);
+  const [restored, setRestored] = useState(!!draft.current);
+  const [showErrors, setShowErrors] = useState(false);
+  const [fillCol, setFillCol] = useState('value');
+  const [fillText, setFillText] = useState('');
+  const [fillMsg, setFillMsg] = useState('');
   const [pasteOpen, setPasteOpen] = useState(false);
   const [pasteText, setPasteText] = useState('');
   const [pasteMsg, setPasteMsg] = useState('');
+  const tableRef = useRef(null);
+  const pending = useRef(null);
 
-  const update = (key, patch) => setRows(rows.map((r) => (r.key === key ? { ...r, ...patch } : r)));
+  useEffect(() => {
+    if (!pending.current) return;
+    const { r, c } = pending.current;
+    pending.current = null;
+    tableRef.current?.querySelector(`[data-r="${r}"][data-c="${c}"]`)?.focus();
+  }, [rows]);
+
+  // Keep what has been typed, so closing the sheet, Back or a restart does not lose the table.
+  useEffect(() => {
+    writeDraft(draftKey, rows.some((r) => !rowBlank(r)) ? { rows, payTo, includePast } : null);
+  }, [rows, payTo, includePast, draftKey]);
+
+  const update = (key, patch) => setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch } : r)));
   const addRow = () => {
     const last = rows[rows.length - 1];
-    setRows([...rows, blankRow(last ? { rate: last.rate, startDate: last.startDate, every: last.every, maturityDate: last.maturityDate } : {})]);
+    setRows([...rows, blankRow(last && !rowBlank(last) ? { rate: last.rate, basis: last.basis, startDate: last.startDate, every: last.every, maturityDate: last.maturityDate } : {})]);
   };
   const dupRow = (r) => setRows(rows.flatMap((x) => (x.key === r.key ? [x, { ...r, key: newId() }] : [x])));
   const removeRow = (key) => setRows(rows.length > 1 ? rows.filter((r) => r.key !== key) : [blankRow()]);
-  const setAllEvery = (every) => every && setRows(rows.map((r) => ({ ...r, every })));
-  const importPaste = () => {
+  const setAll = (col, value) => value && setRows(rows.map((r) => ({ ...r, [col]: value })));
+
+  // Write `lines` (one text per row) into column `col` from row `from`, adding rows when needed.
+  const fillColumn = (col, from, lines) => {
+    let filled = 0;
+    let bad = 0;
+    const next = [...rows];
+    lines.forEach((line, i) => {
+      const parsed = parseCertCell(col, line);
+      if (parsed === null) {
+        bad += 1;
+        return;
+      }
+      while (next.length <= from + i) next.push(blankRow());
+      next[from + i] = { ...next[from + i], [col]: parsed };
+      filled += 1;
+    });
+    setRows(next);
+    return { filled, bad };
+  };
+  const applyFill = () => {
+    const lines = fillText.split(/\r?\n/).map((l) => l.trim());
+    while (lines.length && !lines[lines.length - 1]) lines.pop();
+    const { filled, bad } = fillColumn(fillCol, 0, lines);
+    setFillMsg([t('cert.filled', { n: filled }), bad ? t('cert.unreadable', { n: bad }) : ''].filter(Boolean).join(' · '));
+    if (filled) setFillText('');
+  };
+  // Pasting several lines / tab separated cells into a cell fills down (and across) from that cell like a spreadsheet.
+  const onCellPaste = (e, r, c) => {
+    const text = e.clipboardData.getData('text');
+    if (!/[\n\t]/.test(text.trim())) return;
+    e.preventDefault();
+    const lines = text.replace(/\r/g, '').split('\n').filter((l, i, a) => l.trim() || i < a.length - 1);
+    const next = [...rows];
+    lines.forEach((line, i) => {
+      line.split('\t').forEach((cell, j) => {
+        const col = COLS[c + j];
+        if (!col) return;
+        const parsed = parseCertCell(col, cell);
+        if (parsed === null) return;
+        while (next.length <= r + i) next.push(blankRow());
+        next[r + i] = { ...next[r + i], [col]: parsed };
+      });
+    });
+    setRows(next);
+  };
+  const onCellKey = (e, r, c) => {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    pending.current = { r: r + 1, c };
+    if (r + 1 >= rows.length) addRow();
+    else tableRef.current?.querySelector(`[data-r="${r + 1}"][data-c="${c}"]`)?.focus();
+  };
+  const importLines = () => {
     const { rows: parsed, skipped } = parseCertLines(pasteText, today);
     if (parsed.length) {
-      const fresh = parsed.map((p) => blankRow({ value: String(p.value), rate: String(p.rate), startDate: p.startDate, every: p.every, maturityDate: p.maturityDate }));
+      const fresh = parsed.map((p) => blankRow({ value: String(p.value), rate: String(p.rate), basis: 'year', startDate: p.startDate, every: p.every, maturityDate: p.maturityDate }));
       setRows([...rows.filter((r) => !rowBlank(r)), ...fresh]);
       setPasteText('');
     }
@@ -262,35 +372,82 @@ export function BulkCertSheet({ accId, onClose }) {
   };
 
   const filled = rows.filter((r) => !rowBlank(r));
-  const valid = filled.length > 0 && filled.every(rowValid);
-  const total = filled.reduce((a, r) => a + (parseAmount(r.value) || 0), 0);
-  const yearly = filled.reduce((a, r) => a + ((parseAmount(r.value) || 0) * (parseAmount(r.rate) || 0)) / 100, 0);
+  const problems = rows.map((r) => (rowBlank(r) ? {} : rowProblems(r)));
+  const valid = filled.length > 0 && problems.every((p) => Object.keys(p).length === 0);
+  const total = filled.reduce((a, r) => a + (parseFloat(r.value) || 0), 0);
+  const yearly = filled.reduce((a, r) => a + ((parseFloat(r.value) || 0) * (rowProblems(r).rate || rowProblems(r).basis ? 0 : annualRate(rowTerms(r)))) / 100, 0);
 
-  const save = () => {
-    const certs = filled.map((r) => {
-      const value = parseAmount(r.value);
-      const rate = parseAmount(r.rate);
+  const readyRows = filled.filter((r) => Object.keys(rowProblems(r)).length === 0);
+  const issues = rows.flatMap((r, i) => (rowBlank(r) ? [] : [{ n: i + 1, cols: COLS.filter((c) => problems[i][c]) }])).filter((x) => x.cols.length);
+
+  const saveRows = (list) => {
+    const certs = list.map((r) => {
+      const value = parseFloat(r.value);
+      const rate = parseFloat(r.rate);
       return buildCert(
-        { name: r.name.trim() || `${fmt(value)} · ${r.startDate}`, value, rate, every: r.every, startDate: r.startDate, maturityDate: r.maturityDate, payoutAccountId: payTo === 'self' ? '' : payTo },
+        { name: `${fmt(value)} · ${r.startDate}`, value, rate, rateBasis: r.basis, every: r.every, startDate: r.startDate, maturityDate: r.maturityDate, payoutAccountId: payTo === 'self' ? '' : payTo },
         today,
         includePast
       );
     });
     dispatch({ type: 'cert/saveMany', accountId: accId, certs });
+    // rows that were not added (incomplete ones) stay in the draft for next time
+    const rest = filled.filter((r) => !list.includes(r));
+    writeDraft(draftKey, rest.length ? { rows: rest, payTo, includePast } : null);
     toast(t('cert.bulkDone', { n: certs.length }));
     onClose();
+  };
+  // The button always responds: it adds when everything is complete, otherwise it points at what is missing.
+  const save = () => {
+    if (valid) return saveRows(filled);
+    setShowErrors(true);
+    const first = issues[0];
+    if (first) tableRef.current?.querySelector(`[data-r="${first.n - 1}"][data-c="${COLS.indexOf(first.cols[0])}"]`)?.focus();
+    return undefined;
+  };
+  const startOver = () => {
+    setRows([blankRow(), blankRow(), blankRow()]);
+    setRestored(false);
+    setShowErrors(false);
+  };
+
+  const cell = (r, i, col, c) => {
+    const bad = showErrors && problems[i][col];
+    const common = { 'data-r': i, 'data-c': c, className: bad ? 'bad' : '', onKeyDown: (e) => onCellKey(e, i, c), onPaste: (e) => onCellPaste(e, i, c), 'aria-label': `${t(COL_LABEL[col])} ${i + 1}` };
+    if (col === 'value' || col === 'rate') return <input {...common} inputMode="decimal" placeholder="0" value={r[col]} onChange={(e) => update(r.key, { [col]: numericOnly(e.target.value) })} />;
+    if (col === 'startDate' || col === 'maturityDate') return <input {...common} type="date" value={r[col]} onChange={(e) => update(r.key, { [col]: e.target.value })} />;
+    const options = col === 'basis' ? RATE_BASES.map((k) => [k, t('cert.basis.' + k)]) : EVERY.map((k) => [k, t('cert.' + k)]);
+    return (
+      <select {...common} value={r[col]} onChange={(e) => update(r.key, { [col]: e.target.value })}>
+        <option value="">{t('cert.choose')}</option>
+        {options.map(([k, label]) => <option key={k} value={k}>{label}</option>)}
+      </select>
+    );
   };
 
   return (
     <Sheet title={t('cert.bulkTitle')} onClose={onClose}>
+      {restored && (
+        <div className="card notice">
+          <div>{t('cert.draftRestored')}</div>
+          <button className="btn secondary small" onClick={startOver}>{t('cert.startOver')}</button>
+        </div>
+      )}
+      <div className="muted small">{t('cert.basisHelp')}</div>
       <Field label={t('cert.payTo')}>
         <select value={payTo} onChange={(e) => setPayTo(e.target.value)}>
           <option value="self">{t('cert.reinvest')}</option>
           {others.map((a) => <option key={a.id} value={a.id}>{accName(a.id)}</option>)}
         </select>
       </Field>
+      <Field label={t('cert.allBasis')}>
+        <select value="" onChange={(e) => setAll('basis', e.target.value)}>
+          <option value="">—</option>
+          {RATE_BASES.map((k) => <option key={k} value={k}>{t('cert.basis.' + k)}</option>)}
+        </select>
+      </Field>
       <Field label={t('cert.allEvery')}>
-        <select value="" onChange={(e) => setAllEvery(e.target.value)}>
+        <select value="" onChange={(e) => setAll('every', e.target.value)}>
           <option value="">—</option>
           {EVERY.map((k) => <option key={k} value={k}>{t('cert.' + k)}</option>)}
         </select>
@@ -298,42 +455,70 @@ export function BulkCertSheet({ accId, onClose }) {
       <Field label={t('cert.includePast')}><input type="checkbox" checked={includePast} onChange={(e) => setIncludePast(e.target.checked)} /></Field>
       <div className="muted small">{t('cert.includePastHint')}</div>
 
+      <div className="card">
+        <h3>{t('cert.fillColumn')}</h3>
+        <div className="muted small">{t('cert.fillHint')}</div>
+        <Field label={t('cert.column')}>
+          <select value={fillCol} onChange={(e) => setFillCol(e.target.value)}>{COLS.map((c) => <option key={c} value={c}>{t(COL_LABEL[c])}</option>)}</select>
+        </Field>
+        <textarea className="paste" rows={4} dir="ltr" placeholder={fillCol === 'value' ? '100000\n50000\n20000' : fillCol === 'rate' ? '18\n21\n15' : fillCol.endsWith('Date') ? '2026-03-01\n01/05/2026' : ''} value={fillText} onChange={(e) => setFillText(e.target.value)} />
+        <button className="btn small secondary" disabled={!fillText.trim()} onClick={applyFill}>{t('cert.fillBtn')}</button>
+        {fillMsg && <div className="small muted">{fillMsg}</div>}
+      </div>
+
+      <div className="muted small">{t('cert.tableHint')}</div>
+      <div className="bulk-table-wrap">
+        <table className="bulk-table" ref={tableRef}>
+          <thead>
+            <tr>
+              <th>#</th>
+              {COLS.map((c) => <th key={c}>{t(COL_LABEL[c])}{c === 'value' ? ` (${cur})` : ''}</th>)}
+              <th>{t('cert.colPayout')}</th>
+              <th />
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r, i) => {
+              const ok = !rowBlank(r) && Object.keys(problems[i]).length === 0;
+              const payout = ok ? interestFor(rowTerms(r), parseFloat(r.value), r.every === 'maturity' ? r.maturityDate : today) : null;
+              return (
+                <tr key={r.key}>
+                  <td className="muted">{i + 1}</td>
+                  {COLS.map((c, ci) => <td key={c}>{cell(r, i, c, ci)}</td>)}
+                  <td className="bold" dir="ltr">{payout === null ? '—' : fmt(payout)}</td>
+                  <td className="nowrap">
+                    <button className="iconbtn small-icon" aria-label={t('cert.dupRow')} title={t('cert.dupRow')} onClick={() => dupRow(r)}>⧉</button>
+                    <button className="iconbtn small-icon" aria-label={t('cert.removeRow')} title={t('cert.removeRow')} onClick={() => removeRow(r.key)}>✕</button>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      <button className="chip dash" style={{ alignSelf: 'flex-start' }} onClick={addRow}>{t('cert.addRow')}</button>
+      <div className="muted small">{t('cert.perPayoutNote')}</div>
+
       <button className="chip dash" style={{ alignSelf: 'flex-start' }} onClick={() => setPasteOpen(!pasteOpen)}>{t('cert.paste')}</button>
       {pasteOpen && (
         <div className="card">
           <div className="muted small">{t('cert.pasteHint')}</div>
           <textarea className="paste" rows={4} dir="ltr" placeholder={t('cert.pastePh')} value={pasteText} onChange={(e) => setPasteText(e.target.value)} />
-          <button className="btn small secondary" disabled={!pasteText.trim()} onClick={importPaste}>{t('cert.pasteBtn')}</button>
+          <button className="btn small secondary" disabled={!pasteText.trim()} onClick={importLines}>{t('cert.pasteBtn')}</button>
           {pasteMsg && <div className="small muted">{pasteMsg}</div>}
         </div>
       )}
 
-      {rows.map((r, i) => (
-        <div className="card bulk-row" key={r.key}>
-          <div className="row between">
-            <h3>{t('cert.rowTitle', { n: i + 1 })}</h3>
-            <span className="row" style={{ gap: 4 }}>
-              <button className="btn small secondary" onClick={() => dupRow(r)}>{t('cert.dupRow')}</button>
-              <button className="iconbtn" aria-label={t('cert.removeRow')} onClick={() => removeRow(r.key)}>✕</button>
-            </span>
-          </div>
-          <div className="bulk-grid">
-            <label className="mini"><span>{t('cert.value')} ({cur})</span><input inputMode="decimal" placeholder="0" value={r.value} onChange={(e) => update(r.key, { value: numericOnly(e.target.value) })} /></label>
-            <label className="mini"><span>{t('cert.rateShort')}</span><input inputMode="decimal" placeholder="0" value={r.rate} onChange={(e) => update(r.key, { rate: numericOnly(e.target.value) })} /></label>
-            <label className="mini"><span>{t('cert.startDate')}</span><input type="date" value={r.startDate} onChange={(e) => update(r.key, { startDate: e.target.value })} /></label>
-            <label className="mini"><span>{t('cert.every')}</span>
-              <select value={r.every} onChange={(e) => update(r.key, { every: e.target.value })}>{EVERY.map((k) => <option key={k} value={k}>{t('cert.' + k)}</option>)}</select>
-            </label>
-            <label className="mini wide"><span>{t(r.every === 'maturity' ? 'cert.maturityDate' : 'cert.maturityOpt')}</span><input type="date" value={r.maturityDate} onChange={(e) => update(r.key, { maturityDate: e.target.value })} /></label>
-            <label className="mini wide"><span>{t('cert.nameOpt')}</span><input type="text" value={r.name} onChange={(e) => update(r.key, { name: e.target.value })} /></label>
-          </div>
-        </div>
-      ))}
-      <button className="chip dash" style={{ alignSelf: 'flex-start' }} onClick={addRow}>{t('cert.addRow')}</button>
-
       {filled.length > 0 && <div className="muted small bold">{t('cert.bulkSummary', { n: filled.length, total: fmt(total) + ' ' + cur, yearly: fmt(yearly) + ' ' + cur })}</div>}
-      {filled.length > 0 && !valid && <div className="small bad-text">{t('cert.bulkNeed')}</div>}
-      <button className="btn block" disabled={!valid} onClick={save}>{t('cert.bulkSave', { n: filled.length })}</button>
+      {filled.length > 0 && !valid && (
+        <div className="small bad-text" role="alert">
+          <div>{t('cert.bulkNeed')}</div>
+          {issues.slice(0, 4).map((x) => <div key={x.n} className="bold">{t('cert.rowIssue', { n: x.n, what: x.cols.map((c) => t(COL_LABEL[c])).join('، ') })}</div>)}
+          {issues.length > 4 && <div>…</div>}
+        </div>
+      )}
+      <button className="btn block" disabled={filled.length === 0} onClick={save}>{t('cert.bulkSave', { n: filled.length })}</button>
+      {!valid && readyRows.length > 0 && <button className="btn secondary" onClick={() => saveRows(readyRows)}>{t('cert.addReadyOnly', { n: readyRows.length })}</button>}
     </Sheet>
   );
 }
@@ -344,6 +529,7 @@ export function BulkEditSheet({ accId, certIds, onClose, onDone }) {
   const others = state.accounts.filter((a) => !a.archived && a.id !== accId && a.type !== 'certificate');
   const [rate, setRate] = useState('');
   const [every, setEvery] = useState('');
+  const [basis, setBasis] = useState('');
   const [payTo, setPayTo] = useState('');
   const [maturity, setMaturity] = useState('');
   const [clearMaturity, setClearMaturity] = useState(false);
@@ -351,6 +537,7 @@ export function BulkEditSheet({ accId, certIds, onClose, onDone }) {
   const changes = {};
   if (rateValue > 0) changes.rate = rateValue;
   if (every) changes.every = every;
+  if (basis) changes.rateBasis = basis;
   if (payTo) changes.payoutAccountId = payTo === 'self' ? '' : payTo;
   if (clearMaturity) changes.maturityDate = '';
   else if (maturity) changes.maturityDate = maturity;
@@ -367,6 +554,12 @@ export function BulkEditSheet({ accId, certIds, onClose, onDone }) {
     <Sheet title={t('cert.bulkEditTitle', { n: certIds.length })} onClose={onClose}>
       <div className="muted small">{t('cert.bulkEditHint')}</div>
       <Field label={t('cert.newRate')}><input inputMode="decimal" placeholder={t('cert.keep')} value={rate} onChange={(e) => setRate(numericOnly(e.target.value))} /></Field>
+      <Field label={t('cert.basisShort')}>
+        <select value={basis} onChange={(e) => setBasis(e.target.value)}>
+          <option value="">{t('cert.keep')}</option>
+          {RATE_BASES.map((k) => <option key={k} value={k}>{t('cert.basis.' + k)}</option>)}
+        </select>
+      </Field>
       <Field label={t('cert.every')}>
         <select value={every} onChange={(e) => setEvery(e.target.value)}>
           <option value="">{t('cert.keep')}</option>

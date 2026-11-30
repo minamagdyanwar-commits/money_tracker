@@ -446,9 +446,28 @@ export function dueInterestDates(cert, today) {
   return out;
 }
 
+// What period the entered rate covers: per year (18% a year), per 6 months, per 3 months, per month, or for the
+// whole term (45% over a 3-year certificate). It is separate from how often the interest is paid out.
+export const RATE_BASES = ['year', 'half', 'quarter', 'month', 'term'];
+const BASIS_MONTHS = { year: 12, half: 6, quarter: 3, month: 1 };
+
+// Length in months of the period the rate covers (12 when the term is needed but its dates are missing).
+export function rateBasisMonths(cert) {
+  const basis = cert.rateBasis || 'year';
+  if (basis === 'term') {
+    const start = cert.startDate;
+    return start && cert.maturityDate && cert.maturityDate > start ? monthsBetween(start, cert.maturityDate) : 12;
+  }
+  return BASIS_MONTHS[basis] || 12;
+}
+
+// The same rate expressed per year.
+export const annualRate = (cert) => ((cert.rate || 0) * 12) / rateBasisMonths(cert);
+
+// Interest for one payout: balance x rate x (months paid for / months the rate covers).
 export function interestFor(cert, balance, date) {
-  const months = cert.every === 'maturity' ? monthsBetween(cert.startDate || date, date) : EVERY_MONTHS[cert.every];
-  return round2((Math.max(balance, 0) * cert.rate * months) / 1200);
+  const payMonths = cert.every === 'maturity' ? monthsBetween(cert.startDate || date, date) : EVERY_MONTHS[cert.every];
+  return round2((Math.max(balance, 0) * (cert.rate || 0) * payMonths) / (100 * rateBasisMonths(cert)));
 }
 
 // The next `n` payouts after `today`, estimated on `balance` (no compounding).
@@ -479,7 +498,7 @@ export function certSummary(acc, txs, transfers, today) {
     let earned = 0;
     for (const t of txs) if (t.certId === cert.id && t.autoInterest && t.date <= today) earned += t.amount;
     const upcoming = cert.closed ? [] : upcomingInterest(cert, balance, today, 6);
-    return { cert, balance, earned, upcoming, next: upcoming[0] || null, yearly: cert.closed ? 0 : (balance * (cert.rate || 0)) / 100 };
+    return { cert, balance, earned, upcoming, next: upcoming[0] || null, yearly: cert.closed ? 0 : (balance * annualRate(cert)) / 100 };
   });
   const active = rows.filter((r) => !r.cert.closed);
   return {
@@ -588,12 +607,13 @@ export function migrateCertificates(data) {
 // A certificate from its terms. `startDate` is the day it was placed: the first interest is one period
 // later. Unless `includePast`, interest that already came due before today is marked as handled
 // (the user has already received and logged it), so only future payouts are credited.
-export function buildCert({ name, value, rate, every, startDate, maturityDate, payoutAccountId }, today, includePast = false) {
+export function buildCert({ name, value, rate, rateBasis = 'year', every, startDate, maturityDate, payoutAccountId }, today, includePast = false) {
   const cert = {
     id: newId(),
     name,
     openingAmount: value,
     rate,
+    rateBasis,
     every,
     startDate,
     maturityDate: maturityDate || undefined,
@@ -622,6 +642,14 @@ export function bulkEditCerts(data, accountId, certIds, changes, today) {
       if (changes.rate !== undefined) next.rate = changes.rate;
       if (changes.payoutAccountId !== undefined) next.payoutAccountId = changes.payoutAccountId;
       if (changes.maturityDate !== undefined) next.maturityDate = changes.maturityDate || undefined;
+      if (changes.rateBasis !== undefined) {
+        // "for the whole term" needs both the opening and the maturity date to know how long the term is
+        if (changes.rateBasis === 'term' && !(cert.startDate && next.maturityDate)) {
+          skipped += 1;
+          return cert;
+        }
+        next.rateBasis = changes.rateBasis;
+      }
       if (changes.every !== undefined && changes.every !== cert.every) {
         const anchor = cert.startDate || cert.firstDate;
         if (!anchor || (changes.every === 'maturity' && !next.maturityDate)) {
@@ -710,4 +738,140 @@ export function parseCertLines(text, today) {
     rows.push({ value, rate, startDate, every, maturityDate: maturityDate || '' });
   }
   return { rows, skipped };
+}
+
+// ---- reading cells (typed or pasted) for the certificates table ----------------
+
+export function parseNumberText(text) {
+  const n = parseFloat(westernDigits(String(text ?? '')).replace(/[,\s%]/g, ''));
+  return Number.isFinite(n) ? n : NaN;
+}
+
+const BASIS_WORDS = {
+  year: ['year', 'yearly', 'annual', 'annually', 'per year', 'pa', 'p.a.', '12', 'سنوي', 'سنويا', 'سنويًا', 'في السنة', 'كل سنة'],
+  half: ['half', 'half year', 'semiannual', 'semi-annual', 'per 6 months', '6', 'نصف سنوي', 'كل 6 شهور', 'كل ٦ شهور'],
+  quarter: ['quarter', 'quarterly', 'per 3 months', '3', 'ربع سنوي', 'كل 3 شهور', 'كل ٣ شهور'],
+  month: ['month', 'monthly', 'per month', '1', 'شهري', 'شهريا', 'شهريًا', 'في الشهر', 'كل شهر'],
+  term: ['term', 'whole term', 'total', 'cumulative', 'over the term', 'المدة', 'المدة كلها', 'عن المدة', 'عن المدة كلها', 'كامل المدة', 'تراكمي', 'اجمالي', 'إجمالي'],
+};
+export function parseBasis(text) {
+  const w = westernDigits(String(text || '')).trim().toLowerCase();
+  return Object.keys(BASIS_WORDS).find((k) => BASIS_WORDS[k].includes(w)) || null;
+}
+
+// One table cell: returns the normalised text to keep, or null when the text cannot be read.
+// col is 'value' | 'rate' | 'basis' | 'every' | 'startDate' | 'maturityDate'. Empty text clears a cell.
+export function parseCertCell(col, text) {
+  const raw = String(text ?? '').trim();
+  if (!raw) return '';
+  if (col === 'value' || col === 'rate') {
+    const n = parseNumberText(raw);
+    return n > 0 ? String(n) : null;
+  }
+  if (col === 'basis') return parseBasis(raw);
+  if (col === 'every') return parseEvery(raw);
+  if (col === 'startDate' || col === 'maturityDate') return parseDateText(raw);
+  return null;
+}
+
+// ---- certificate charts: sorting, timeline and maturity ladder -------------------
+
+// Sort certificate rows (from certSummary) by 'maturity' date, 'opening' date or 'value'.
+// Certificates without that date always go last, whichever direction is chosen.
+export function sortCertRows(rows, key, dir = 'asc') {
+  const val = (r) => (key === 'value' ? r.balance : key === 'opening' ? r.cert.startDate || '' : r.cert.maturityDate || '');
+  const missing = (r) => key !== 'value' && !val(r);
+  return [...rows].sort((a, b) => {
+    const ma = missing(a);
+    const mb = missing(b);
+    if (ma || mb) return ma === mb ? 0 : ma ? 1 : -1;
+    const x = val(a);
+    const y = val(b);
+    const c = key === 'value' ? x - y : x.localeCompare(y);
+    return dir === 'asc' ? c : -c;
+  });
+}
+
+// Positions (0..100 %) for a timeline of certificates from their opening date to their maturity date.
+// A certificate without a maturity date runs off the right edge (`open`); without an opening date it starts at the left edge.
+export function certTimeline(rows, today) {
+  const starts = rows.map((r) => r.cert.startDate).filter(Boolean);
+  const ends = rows.map((r) => r.cert.maturityDate).filter(Boolean);
+  let from = [...starts, today].sort()[0];
+  let to = [...ends, addMonthsToDate(today, 6)].sort().slice(-1)[0];
+  if (diffDays(from, to) < 120) to = addDays(from, 120);
+  const span = diffDays(from, to);
+  const pct = (d) => Math.min(100, Math.max(0, (diffDays(from, d) / span) * 100));
+  const bars = rows.map((r) => {
+    const s = r.cert.startDate;
+    const e = r.cert.maturityDate;
+    const left = s ? pct(s) : 0;
+    const right = e ? pct(e) : 100;
+    const width = Math.max(right - left, 1.5);
+    const elapsed = s && e && e > s ? Math.min(1, Math.max(0, diffDays(s, today) / diffDays(s, e))) : s && today >= s ? 1 : 0;
+    return { id: r.cert.id, left, width, open: !e, noStart: !s, elapsed, matured: !!e && e <= today };
+  });
+  // axis labels: every January for long spans, otherwise the first of each quarter or month
+  const ticks = [];
+  const months = Math.round(span / 30.4);
+  const step = months > 42 ? 12 : months > 15 ? 3 : 1;
+  let m = monthOf(from);
+  m = addMonths(m, 1);
+  for (let guard = 0; guard < 400; guard++, m = addMonths(m, 1)) {
+    const d = `${m}-01`;
+    if (d > to) break;
+    const mm = Number(m.slice(5, 7));
+    if (step === 12 ? mm !== 1 : step === 3 ? (mm - 1) % 3 !== 0 : false) continue;
+    ticks.push({ date: d, pct: pct(d), kind: mm === 1 ? 'year' : 'month' });
+  }
+  return { from, to, todayPct: pct(today), bars, ticks };
+}
+
+// How much matures when: buckets by month, quarter or year (by how far the maturities stretch), gaps included.
+// Matured certificates that were not redeemed yet land in their own month and are flagged `due`.
+export function maturityLadder(rows, today) {
+  const withDate = rows.filter((r) => r.cert.maturityDate && !r.cert.closed);
+  if (!withDate.length) return { unit: 'month', buckets: [] };
+  const first = monthOf(withDate.map((r) => r.cert.maturityDate).sort()[0]);
+  const last = monthOf(withDate.map((r) => r.cert.maturityDate).sort().slice(-1)[0]);
+  const spanMonths = (Number(last.slice(0, 4)) - Number(first.slice(0, 4))) * 12 + (Number(last.slice(5)) - Number(first.slice(5))) + 1;
+  const unit = spanMonths <= 14 ? 'month' : spanMonths <= 48 ? 'quarter' : 'year';
+  const keyOf = (date) => {
+    const y = date.slice(0, 4);
+    const mo = Number(date.slice(5, 7));
+    return unit === 'month' ? monthOf(date) : unit === 'quarter' ? `${y}-Q${Math.ceil(mo / 3)}` : y;
+  };
+  const nextKey = (k) => {
+    if (unit === 'month') return addMonths(k, 1);
+    if (unit === 'year') return String(Number(k) + 1);
+    const [y, q] = k.split('-Q').map(Number);
+    return q === 4 ? `${y + 1}-Q1` : `${y}-Q${q + 1}`;
+  };
+  const map = new Map();
+  for (const r of withDate) {
+    const k = keyOf(r.cert.maturityDate);
+    const b = map.get(k) || { key: k, amount: 0, count: 0, due: false };
+    b.amount += r.balance;
+    b.count += 1;
+    if (r.cert.maturityDate <= today) b.due = true;
+    map.set(k, b);
+  }
+  const buckets = [];
+  let k = keyOf(`${first}-01`);
+  const lastKey = keyOf(`${last}-01`);
+  for (let guard = 0; guard < 200; guard++) {
+    buckets.push(map.get(k) || { key: k, amount: 0, count: 0, due: false });
+    if (k === lastKey) break;
+    k = nextKey(k);
+  }
+  return { unit, buckets };
+}
+
+// 1,250,000 -> "1.3M", 45,000 -> "45k", 800 -> "800" (for labels with little room).
+export function fmtCompact(n) {
+  const v = Math.abs(n);
+  if (v >= 1e6) return `${(n / 1e6).toFixed(v >= 1e7 ? 0 : 1).replace(/\.0$/, '')}M`;
+  if (v >= 1e4) return `${Math.round(n / 1e3)}k`;
+  if (v >= 1e3) return `${(n / 1e3).toFixed(1).replace(/\.0$/, '')}k`;
+  return String(Math.round(n));
 }
