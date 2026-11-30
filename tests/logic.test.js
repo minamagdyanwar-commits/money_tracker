@@ -617,3 +617,16 @@ test('nextAnchoredDate gives the first payout date after today', () => {
   assert.equal(L.nextAnchoredDate('2026-08-10', 'quarterly', '2026-11-30'), '2027-02-10');
   assert.equal(L.nextAnchoredDate('2026-08-10', 'maturity', '2026-11-30'), undefined);
 });
+
+test('applyCertTable can change where each certificate pays its interest', () => {
+  const mk = (id, pay) => ({ id, name: id, openingAmount: 1000, rate: 12, rateBasis: 'year', every: 'monthly', startDate: '2026-01-10', firstDate: '2026-12-10', payoutAccountId: pay, paid: [] });
+  const data = { accounts: [{ id: 'c', type: 'certificate', openingBalance: 3000, certs: [mk('a', 'bank'), mk('b', 'bank'), mk('r', '')] }, { id: 'bank', type: 'bank' }, { id: 'cash', type: 'cash' }], transactions: [], transfers: [] };
+  const r = L.applyCertTable(data, 'c', { edits: [{ certId: 'a', payoutAccountId: 'cash' }, { certId: 'b', payoutAccountId: 'bank' }, { certId: 'r', payoutAccountId: '' }] }, '2026-11-30');
+  assert.deepEqual(r.data.accounts[0].certs.map((c) => c.payoutAccountId), ['cash', 'bank', '']);
+  assert.equal(r.updated, 1); // only the one that really changed
+  // a new row carries its own payout account, and interest goes where each certificate says
+  const n = L.applyCertTable(r.data, 'c', { creates: [{ name: 'N', value: 1200, rate: 12, rateBasis: 'year', every: 'monthly', startDate: '2026-10-01', payoutAccountId: 'cash' }] }, '2026-11-30', true);
+  const acc = L.accrueInterest(n.data, '2026-12-11');
+  const byPayout = (id) => acc.transactions.filter((t) => t.accountId === id).length;
+  assert.ok(byPayout('cash') >= 1);
+});

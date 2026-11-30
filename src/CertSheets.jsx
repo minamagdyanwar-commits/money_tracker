@@ -245,9 +245,9 @@ function writeDraft(key, value) {
   }
 }
 
-const COLS = ['value', 'rate', 'basis', 'startDate', 'maturityDate', 'every'];
-const COL_LABEL = { name: 'cert.nameShort', value: 'cert.value', rate: 'cert.rateShort', basis: 'cert.basisShort', startDate: 'cert.startDate', maturityDate: 'cert.maturityDate', every: 'cert.everyShort' };
-const blankRow = (patch = {}) => ({ key: newId(), value: '', rate: '', basis: '', startDate: '', maturityDate: '', every: '', ...patch });
+const COLS = ['value', 'rate', 'basis', 'startDate', 'maturityDate', 'every', 'payTo'];
+const COL_LABEL = { name: 'cert.nameShort', value: 'cert.value', rate: 'cert.rateShort', basis: 'cert.basisShort', startDate: 'cert.startDate', maturityDate: 'cert.maturityDate', every: 'cert.everyShort', payTo: 'cert.payToShort' };
+const blankRow = (patch = {}) => ({ key: newId(), value: '', rate: '', basis: '', startDate: '', maturityDate: '', every: '', payTo: '', ...patch });
 const rowBlank = (r) => !r.value && !r.rate;
 const needsTerm = (r) => r.basis === 'term' || r.every === 'maturity';
 // What is wrong with a filled row, by column (an empty object means it is ready).
@@ -257,6 +257,7 @@ const rowProblems = (r) => {
   if (!(parseRateText(r.rate) > 0)) p.rate = true;
   if (!r.basis) p.basis = true;
   if (!r.every) p.every = true;
+  if (!r.payTo) p.payTo = true;
   // an existing certificate may have no opening date unless its schedule needs one
   if (!r.startDate && (!r.certId || needsTerm(r))) p.startDate = true;
   if (needsTerm(r) && !r.maturityDate) p.maturityDate = true;
@@ -274,6 +275,8 @@ export function BulkCertSheet({ accId, onClose, mode = 'add', certRows = [] }) {
   const today = isoDate();
   const cur = state.settings.currency;
   const others = state.accounts.filter((a) => !a.archived && a.id !== accId && a.type !== 'certificate');
+  const defaultPay = others[0]?.id ?? 'self';
+  const newRow = (patch = {}) => blankRow({ payTo: defaultPay, ...patch });
   const draftKey = `expense-tracker:cert-draft:${accId}`;
   const draft = useRef(undefined);
   if (draft.current === undefined) draft.current = edit ? null : readDraft(draftKey);
@@ -293,12 +296,14 @@ export function BulkCertSheet({ accId, onClose, mode = 'add', certRows = [] }) {
           startDate: r.cert.startDate || '',
           maturityDate: r.cert.maturityDate || '',
           every: r.cert.every,
+          payTo: r.cert.payoutAccountId || 'self',
         };
       }
     }
   }
-  const [rows, setRows] = useState(edit ? certRows.map((r) => ({ ...orig.current[r.cert.id] })) : draft.current?.rows ?? [blankRow(), blankRow(), blankRow()]);
-  const [payTo, setPayTo] = useState(draft.current?.payTo ?? others[0]?.id ?? 'self');
+  // drafts saved before each row had its own payout account used one account for all rows
+  const draftRows = draft.current?.rows?.map((r) => ({ ...r, payTo: r.payTo ?? draft.current.payTo ?? defaultPay }));
+  const [rows, setRows] = useState(edit ? certRows.map((r) => ({ ...orig.current[r.cert.id] })) : draftRows ?? [newRow(), newRow(), newRow()]);
   const [includePast, setIncludePast] = useState(draft.current?.includePast ?? false);
   const [restored, setRestored] = useState(!!draft.current);
   const [showErrors, setShowErrors] = useState(false);
@@ -322,17 +327,27 @@ export function BulkCertSheet({ accId, onClose, mode = 'add', certRows = [] }) {
 
   // Keep what has been typed, so closing the sheet, Back or a restart does not lose the table.
   useEffect(() => {
-    if (!edit) writeDraft(draftKey, rows.some((r) => !rowBlank(r)) ? { rows, payTo, includePast } : null);
-  }, [rows, payTo, includePast, draftKey, edit]);
+    if (!edit) writeDraft(draftKey, rows.some((r) => !rowBlank(r)) ? { rows, includePast } : null);
+  }, [rows, includePast, draftKey, edit]);
 
   const update = (key, patch) => setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch } : r)));
   const addRow = () => {
     const last = rows[rows.length - 1];
-    setRows([...rows, blankRow(last && !isBlank(last) ? { rate: last.rate, basis: last.basis, startDate: last.startDate, every: last.every, maturityDate: last.maturityDate } : {})]);
+    setRows([...rows, newRow(last && !isBlank(last) ? { rate: last.rate, basis: last.basis, startDate: last.startDate, every: last.every, maturityDate: last.maturityDate, payTo: last.payTo } : {})]);
   };
   const dupRow = (r) => setRows(rows.flatMap((x) => (x.key === r.key ? [x, { ...r, key: newId() }] : [x])));
-  const removeRow = (key) => setRows(rows.length > 1 || edit ? rows.filter((r) => r.key !== key) : [blankRow()]);
+  const removeRow = (key) => setRows(rows.length > 1 || edit ? rows.filter((r) => r.key !== key) : [newRow()]);
   const setAll = (col, value) => value && setRows(rows.map((r) => ({ ...r, [col]: value })));
+
+  // Which account a typed or pasted name means ('self' = the certificate itself, '' = empty, null = unknown).
+  const parsePayTo = (text) => {
+    const w = String(text ?? '').trim().toLowerCase();
+    if (!w) return '';
+    if (['self', 'same', 'compound', 'reinvest', 'نفس الشهادة', 'الشهادة نفسها', 'تراكم', 'تتراكم'].includes(w)) return 'self';
+    const acc = others.find((a) => a.name.toLowerCase() === w || accName(a.id).toLowerCase() === w);
+    return acc ? acc.id : null;
+  };
+  const parseAny = (col, text) => (col === 'payTo' ? parsePayTo(text) : parseCertCell(col, text));
 
   // Write `lines` (one text per row) into column `col` from row `from`, adding rows when needed.
   const fillColumn = (col, from, lines) => {
@@ -340,7 +355,7 @@ export function BulkCertSheet({ accId, onClose, mode = 'add', certRows = [] }) {
     let bad = 0;
     const next = [...rows];
     lines.forEach((line, i) => {
-      const parsed = parseCertCell(col, line);
+      const parsed = parseAny(col, line);
       if (parsed === null) {
         bad += 1;
         return;
@@ -349,7 +364,7 @@ export function BulkCertSheet({ accId, onClose, mode = 'add', certRows = [] }) {
         bad += 1; // in edit mode a column only fills the certificates already in the table
         return;
       }
-      while (next.length <= from + i) next.push(blankRow());
+      while (next.length <= from + i) next.push(newRow());
       next[from + i] = { ...next[from + i], [col]: parsed };
       filled += 1;
     });
@@ -374,10 +389,10 @@ export function BulkCertSheet({ accId, onClose, mode = 'add', certRows = [] }) {
       line.split('\t').forEach((cell, j) => {
         const col = cols[c + j];
         if (!col) return;
-        const parsed = parseCertCell(col, cell);
+        const parsed = parseAny(col, cell);
         if (parsed === null) return;
         if (edit && r + i >= next.length) return;
-        while (next.length <= r + i) next.push(blankRow());
+        while (next.length <= r + i) next.push(newRow());
         next[r + i] = { ...next[r + i], [col]: parsed };
       });
     });
@@ -393,7 +408,7 @@ export function BulkCertSheet({ accId, onClose, mode = 'add', certRows = [] }) {
   const importLines = () => {
     const { rows: parsed, skipped } = parseCertLines(pasteText, today);
     if (parsed.length) {
-      const fresh = parsed.map((p) => blankRow({ value: String(p.value), rate: String(p.rate), basis: 'year', startDate: p.startDate, every: p.every, maturityDate: p.maturityDate }));
+      const fresh = parsed.map((p) => newRow({ value: String(p.value), rate: String(p.rate), basis: 'year', startDate: p.startDate, every: p.every, maturityDate: p.maturityDate }));
       setRows([...rows.filter((r) => !isBlank(r)), ...fresh]);
       setPasteText('');
     }
@@ -421,12 +436,12 @@ export function BulkCertSheet({ accId, onClose, mode = 'add', certRows = [] }) {
 
   const readyRows = target.filter((r) => Object.keys(rowProblems(r)).length === 0);
   const issues = rows.flatMap((r, i) => (target.includes(r) ? [{ n: i + 1, cols: cols.filter((c) => problems[i][c]) }] : [])).filter((x) => x.cols.length);
-  const termsOf = (r) => ({ value: parseNumberText(r.value), rate: parseRateText(r.rate), rateBasis: r.basis, every: r.every, startDate: r.startDate, maturityDate: r.maturityDate });
+  const termsOf = (r) => ({ value: parseNumberText(r.value), rate: parseRateText(r.rate), rateBasis: r.basis, every: r.every, startDate: r.startDate, maturityDate: r.maturityDate, payoutAccountId: r.payTo === 'self' ? '' : r.payTo });
 
   const saveRows = (list) => {
     if (edit) {
       const edits = list.filter((r) => r.certId).map((r) => ({ certId: r.certId, name: r.name, ...termsOf(r) }));
-      const creates = list.filter((r) => !r.certId).map((r) => ({ ...termsOf(r), name: (r.name || '').trim() || `${fmt(parseNumberText(r.value))} · ${r.startDate}`, payoutAccountId: payTo === 'self' ? '' : payTo }));
+      const creates = list.filter((r) => !r.certId).map((r) => ({ ...termsOf(r), name: (r.name || '').trim() || `${fmt(parseNumberText(r.value))} · ${r.startDate}` }));
       dispatch({ type: 'cert/tableEdit', accountId: accId, edits, creates, includePast });
       toast(t('cert.tableUpdated', { u: edits.length, a: creates.length }));
       onClose();
@@ -436,7 +451,7 @@ export function BulkCertSheet({ accId, onClose, mode = 'add', certRows = [] }) {
       const value = parseNumberText(r.value);
       const rate = parseRateText(r.rate);
       return buildCert(
-        { name: `${fmt(value)} · ${r.startDate}`, value, rate, rateBasis: r.basis, every: r.every, startDate: r.startDate, maturityDate: r.maturityDate, payoutAccountId: payTo === 'self' ? '' : payTo },
+        { name: `${fmt(value)} · ${r.startDate}`, value, rate, rateBasis: r.basis, every: r.every, startDate: r.startDate, maturityDate: r.maturityDate, payoutAccountId: r.payTo === 'self' ? '' : r.payTo },
         today,
         includePast
       );
@@ -444,7 +459,7 @@ export function BulkCertSheet({ accId, onClose, mode = 'add', certRows = [] }) {
     dispatch({ type: 'cert/saveMany', accountId: accId, certs });
     // rows that were not added (incomplete ones) stay in the draft for next time
     const rest = filled.filter((r) => !list.includes(r));
-    writeDraft(draftKey, rest.length ? { rows: rest, payTo, includePast } : null);
+    writeDraft(draftKey, rest.length ? { rows: rest, includePast } : null);
     const restTotal = rest.reduce((a, r) => a + (parseNumberText(r.value) || 0), 0);
     toast(rest.length ? t('cert.partialDone', { k: certs.length, m: rest.length, total: fmt(restTotal) + ' ' + cur }) : t('cert.bulkDone', { n: certs.length }));
     onClose();
@@ -458,7 +473,7 @@ export function BulkCertSheet({ accId, onClose, mode = 'add', certRows = [] }) {
     return undefined;
   };
   const startOver = () => {
-    setRows([blankRow(), blankRow(), blankRow()]);
+    setRows([newRow(), newRow(), newRow()]);
     setRestored(false);
     setShowErrors(false);
   };
@@ -469,7 +484,12 @@ export function BulkCertSheet({ accId, onClose, mode = 'add', certRows = [] }) {
     if (col === 'name') return <input {...common} type="text" value={r.name || ''} placeholder={t('cert.nameOpt')} onChange={(e) => update(r.key, { name: e.target.value })} />;
     if (col === 'value' || col === 'rate') return <input {...common} inputMode="decimal" placeholder="0" value={r[col]} onChange={(e) => update(r.key, { [col]: numericOnly(e.target.value) })} />;
     if (col === 'startDate' || col === 'maturityDate') return <input {...common} type="date" value={r[col]} onChange={(e) => update(r.key, { [col]: e.target.value })} />;
-    const options = col === 'basis' ? RATE_BASES.map((k) => [k, t('cert.basis.' + k)]) : EVERY.map((k) => [k, t('cert.' + k)]);
+    let options;
+    if (col === 'basis') options = RATE_BASES.map((k) => [k, t('cert.basis.' + k)]);
+    else if (col === 'payTo') {
+      options = [['self', t('cert.reinvest')], ...others.map((a) => [a.id, accName(a.id)])];
+      if (r.payTo && !options.some(([k]) => k === r.payTo)) options.push([r.payTo, accName(r.payTo)]); // e.g. an archived account it already pays into
+    } else options = EVERY.map((k) => [k, t('cert.' + k)]);
     return (
       <select {...common} value={r[col]} onChange={(e) => update(r.key, { [col]: e.target.value })}>
         <option value="">{t('cert.choose')}</option>
@@ -488,14 +508,13 @@ export function BulkCertSheet({ accId, onClose, mode = 'add', certRows = [] }) {
         </div>
       )}
       <div className="muted small">{t('cert.basisHelp')}</div>
-      {(!edit || rows.some((r) => !r.certId && !isBlank(r))) && (
-        <Field label={t('cert.payTo')}>
-          <select value={payTo} onChange={(e) => setPayTo(e.target.value)}>
-            <option value="self">{t('cert.reinvest')}</option>
-            {others.map((a) => <option key={a.id} value={a.id}>{accName(a.id)}</option>)}
-          </select>
-        </Field>
-      )}
+      <Field label={t('cert.allPayTo')}>
+        <select value="" onChange={(e) => setAll('payTo', e.target.value)}>
+          <option value="">—</option>
+          <option value="self">{t('cert.reinvest')}</option>
+          {others.map((a) => <option key={a.id} value={a.id}>{accName(a.id)}</option>)}
+        </select>
+      </Field>
       <Field label={t('cert.allBasis')}>
         <select value="" onChange={(e) => setAll('basis', e.target.value)}>
           <option value="">—</option>

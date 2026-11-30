@@ -211,3 +211,4 @@ input, select, textarea { font-family: inherit; font-size: 16px; color: var(--in
 .card.recon { background: var(--warn-soft); color: var(--warn-ink); border: 1px solid var(--meter-warn); gap: 6px; }
 .card.recon .muted { color: var(--warn-ink); opacity: .8; }
 .bulk-table input.chg, .bulk-table select.chg { border-color: var(--accent); background: var(--accent-soft); font-weight: 700; }
+.bulk-table td select { min-width: 118px; }

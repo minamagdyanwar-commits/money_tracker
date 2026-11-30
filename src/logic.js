@@ -942,6 +942,7 @@ export function applyCertTable(data, accountId, { edits = [], creates = [] }, to
     }
     if (e.rate !== undefined) next.rate = e.rate;
     if (e.rateBasis !== undefined) next.rateBasis = e.rateBasis;
+    if (e.payoutAccountId !== undefined) next.payoutAccountId = e.payoutAccountId;
     if (e.maturityDate !== undefined) next.maturityDate = e.maturityDate || undefined;
     if (e.startDate !== undefined) next.startDate = e.startDate || undefined;
     const everyChanged = e.every !== undefined && e.every !== cert.every;
@@ -952,7 +953,7 @@ export function applyCertTable(data, accountId, { edits = [], creates = [] }, to
     } else if (everyChanged || startChanged) {
       next.firstDate = nextAnchoredDate(next.startDate || cert.firstDate, next.every, today) ?? cert.firstDate;
     }
-    const keys = ['name', 'openingAmount', 'rate', 'rateBasis', 'every', 'startDate', 'maturityDate', 'firstDate'];
+    const keys = ['name', 'openingAmount', 'rate', 'rateBasis', 'every', 'startDate', 'maturityDate', 'firstDate', 'payoutAccountId'];
     if (keys.some((k) => next[k] !== cert[k])) {
       out = saveCert(out, accountId, next);
       updated += 1;
