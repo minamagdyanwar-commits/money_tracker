@@ -88,6 +88,8 @@ const ar = {
   'cert.editTable': 'تعديل كجدول', 'cert.editTableTitle': 'تعديل الشهادات كجدول', 'cert.nameShort': 'الاسم', 'cert.saveChanges': 'حفظ التعديلات ({n})', 'cert.noChanges': 'لسه ما غيّرتش حاجة.',
   'cert.editTableHint': 'الجدول فيه شهاداتك الشغّالة بقيمتها دلوقتي. غيّر أي خانة (القيمة، النسبة، النسبة عن، التواريخ، المدة) أو الصق عمود كامل. الخانات اللي اتغيّرت بتتلوّن، ومفيش حاجة بتتحفظ غير لما تضغط حفظ. تغيير القيمة بيعدّل القيمة المبدئية للشهادة بالفرق، وتغيير المدة أو تاريخ الفتح بيحسب مواعيد الفوايد من النهارده من غير ما يضيف فوائد قديمة.',
   'cert.changesSummary': '{u} شهادة اتعدّلت · {a} جديدة · الإجمالي {total} (كان {before}) · فايدة سنوية ≈ {yearly}', 'cert.tableUpdated': 'اتعدّلت {u} شهادة، واتضافت {a}',
+
+  'cert.payToShort': 'الفايدة تنزل في', 'cert.allPayTo': 'نفس حساب الفايدة لكل الصفوف',
   'cert.section': 'الفائدة', 'cert.rate': 'نسبة الفائدة السنوية (%)', 'cert.every': 'بتتصرف كل', 'cert.monthly': 'شهر', 'cert.quarterly': '3 شهور', 'cert.semiannual': '6 شهور', 'cert.yearly': 'سنة', 'cert.maturity': 'في آخر المدة',
   'cert.first': 'أول فائدة بتاريخ', 'cert.start': 'تاريخ بداية الشهادة', 'cert.maturityDate': 'تاريخ الاستحقاق', 'cert.maturityOpt': 'تاريخ الاستحقاق (اختياري)',
   'cert.payTo': 'الفائدة بتتحط في', 'cert.reinvest': 'نفس الشهادة (تتراكم)', 'cert.fundFrom': 'اسحب المبلغ من حساب (اختياري، لشهادة جديدة)', 'cert.fundNone': 'لا',
@@ -249,6 +251,8 @@ const en = {
   'cert.editTable': 'Edit as table', 'cert.editTableTitle': 'Edit certificates as a table', 'cert.nameShort': 'Name', 'cert.saveChanges': 'Save changes ({n})', 'cert.noChanges': 'Nothing changed yet.',
   'cert.editTableHint': 'The table lists your active certificates with their value today. Change any cell (value, rate, rate is per, dates, payout frequency) or paste a whole column. Changed cells are highlighted and nothing is saved until you press Save. Changing a value adjusts the certificate\'s starting value by the difference; a new frequency or opening date schedules interest from today and does not add old interest.',
   'cert.changesSummary': '{u} updated · {a} new · total {total} (was {before}) · yearly interest ≈ {yearly}', 'cert.tableUpdated': '{u} certificates updated, {a} added',
+
+  'cert.payToShort': 'Interest goes into', 'cert.allPayTo': 'Same payout account for all rows',
   'cert.section': 'Interest', 'cert.rate': 'Annual interest rate (%)', 'cert.every': 'Paid every', 'cert.monthly': 'month', 'cert.quarterly': '3 months', 'cert.semiannual': '6 months', 'cert.yearly': 'year', 'cert.maturity': 'At maturity',
   'cert.first': 'First interest on', 'cert.start': 'Certificate start date', 'cert.maturityDate': 'Maturity date', 'cert.maturityOpt': 'Maturity date (optional)',
   'cert.payTo': 'Interest goes into', 'cert.reinvest': 'The certificate itself (compounds)', 'cert.fundFrom': 'Take the amount from an account (optional)', 'cert.fundNone': 'No',
