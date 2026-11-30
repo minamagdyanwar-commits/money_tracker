@@ -568,3 +568,52 @@ test('certReconcile explains the gap between the account balance and the certifi
   // tied entries (certId of an existing certificate) never count as a gap
   assert.equal(r2.ledger - r2.certTotal, 45000);
 });
+
+test('applyCertTable: edit values and terms of many certificates, and add new ones', () => {
+  const mk = (id, extra = {}) => ({ id, name: id, openingAmount: 100000, rate: 10, rateBasis: 'year', every: 'monthly', startDate: '2026-01-10', firstDate: '2026-12-10', maturityDate: '2028-01-10', payoutAccountId: 'bank', paid: [], ...extra });
+  const funded = mk('f', { openingAmount: 0, startDate: undefined });
+  const base = () => ({
+    accounts: [{ id: 'c', type: 'certificate', openingBalance: 200000, certs: [mk('a'), mk('b'), funded] }, { id: 'bank', type: 'bank' }],
+    transactions: [],
+    transfers: [{ id: 't', date: '2026-06-01', fromId: 'bank', toId: 'c', amount: 100000, certId: 'f' }],
+  });
+  const today = '2026-11-30';
+  // values: a 100k -> 120k, funded f 100k -> 130k (its starting value adjusts by +30k, not set to 130k)
+  const r = L.applyCertTable(base(), 'c', { edits: [{ certId: 'a', value: 120000 }, { certId: 'f', value: 130000 }, { certId: 'b', value: 100000 }] }, today);
+  const acc = r.data.accounts[0];
+  assert.equal(r.updated, 2);
+  assert.equal(acc.certs[0].openingAmount, 120000);
+  assert.equal(acc.certs[2].openingAmount, 30000);
+  assert.equal(L.certBalance(acc, acc.certs[2], r.data.transactions, r.data.transfers, today), 130000);
+  assert.equal(acc.openingBalance, 120000 + 100000 + 30000);
+  assert.equal(L.accountBalance(acc, r.data.transactions, r.data.transfers, today), 350000);
+  // rate / basis / maturity / name in one go; no change at all -> same data, nothing counted
+  const t = L.applyCertTable(base(), 'c', { edits: [{ certId: 'b', name: 'B2', rate: 12, rateBasis: 'term', maturityDate: '2029-01-10' }] }, today);
+  assert.deepEqual([t.data.accounts[0].certs[1].name, t.data.accounts[0].certs[1].rate, t.data.accounts[0].certs[1].rateBasis, t.data.accounts[0].certs[1].maturityDate], ['B2', 12, 'term', '2029-01-10']);
+  const same = L.applyCertTable(base(), 'c', { edits: [{ certId: 'a', value: 100000, rate: 10, rateBasis: 'year', every: 'monthly', startDate: '2026-01-10', maturityDate: '2028-01-10' }] }, today);
+  assert.equal(same.updated, 0);
+  // frequency change re-anchors after today; opening date change too; at maturity clears the first payout date
+  const q = L.applyCertTable(base(), 'c', { edits: [{ certId: 'a', every: 'quarterly' }] }, today);
+  assert.equal(q.data.accounts[0].certs[0].firstDate, '2027-01-10'); // Jan 10 +3 = Apr 10 2026 ... first after 2026-11-30
+  const m = L.applyCertTable(base(), 'c', { edits: [{ certId: 'a', every: 'maturity', maturityDate: '2028-01-10' }] }, today);
+  assert.equal(m.data.accounts[0].certs[0].firstDate, undefined);
+  // new rows are created like the bulk add and counted
+  const n = L.applyCertTable(base(), 'c', { creates: [{ name: 'New', value: 5000, rate: 9, rateBasis: 'year', every: 'yearly', startDate: '2026-11-01', payoutAccountId: 'bank' }] }, today);
+  assert.equal(n.added, 1);
+  assert.equal(n.data.accounts[0].certs.length, 4);
+  assert.equal(n.data.accounts[0].openingBalance, 200000 + 5000);
+  // redeemed certificates are left alone
+  const closed = base();
+  closed.accounts[0].certs[0].closed = true;
+  assert.equal(L.applyCertTable(closed, 'c', { edits: [{ certId: 'a', value: 1 }] }, today).updated, 0);
+});
+
+test('parseCertCell reads a name cell as typed', () => {
+  assert.equal(L.parseCertCell('name', '  NBE 3y  '), 'NBE 3y');
+});
+
+test('nextAnchoredDate gives the first payout date after today', () => {
+  assert.equal(L.nextAnchoredDate('2026-01-31', 'monthly', '2026-11-30'), '2026-12-31');
+  assert.equal(L.nextAnchoredDate('2026-08-10', 'quarterly', '2026-11-30'), '2027-02-10');
+  assert.equal(L.nextAnchoredDate('2026-08-10', 'maturity', '2026-11-30'), undefined);
+});

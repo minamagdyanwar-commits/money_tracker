@@ -11,7 +11,7 @@ const PAGE = 25;
 
 // One account in full: balance, certificate / card details, a period selector with summary and charts,
 // and the complete history (entries and transfers) with the balance after each, tap to edit.
-export default function AccountPage({ acc, onBack, onEdit, onTransfer, onAdd, onEditTx, onEditTransfer, onAddCert, onAddMany, onOpenCert, onBulkEdit, onBulkDelete }) {
+export default function AccountPage({ acc, onBack, onEdit, onTransfer, onAdd, onEditTx, onEditTransfer, onAddCert, onAddMany, onEditTable, onOpenCert, onBulkEdit, onBulkDelete }) {
   const { state, t, catName, catColor, accName, dayLabel } = useApp();
   const today = isoDate();
   const cur = state.settings.currency;
@@ -159,6 +159,7 @@ export default function AccountPage({ acc, onBack, onEdit, onTransfer, onAdd, on
                 <span className="muted small">{selecting ? t('cert.selected', { n: picked.length }) : ''}</span>
                 <span className="row" style={{ gap: 6 }}>
                   {selecting && <button className="btn small secondary" onClick={() => setPicked(picked.length === sortedRows.length ? [] : sortedRows.map((r) => r.cert.id))}>{t('cert.selectAll')}</button>}
+                  {!selecting && chartRows.length > 0 && <button className="btn small secondary" onClick={() => onEditTable(chartRows)}>{t('cert.editTable')}</button>}
                   <button className="btn small secondary" onClick={() => { setSelecting(!selecting); setPicked([]); }}>{selecting ? t('cert.selectDone') : t('cert.select')}</button>
                 </span>
               </div>

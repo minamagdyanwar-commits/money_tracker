@@ -84,6 +84,10 @@ const ar = {
   'cert.recFix': 'لو الحركة دي شراء أو فك شهادة، استخدم "+ شهادة جديدة" أو "فك الشهادة" عشان تتربط، أو عدّل الحركة.', 'cert.recShow': 'اعرض الحركات دي', 'cert.filterNone': 'مش مربوطة بشهادة',
   'cert.draftNotice': 'عندك جدول شهادات ما اتضافش: {n} صف · إجمالي {total}', 'cert.draftOpen': 'كمّل الجدول', 'cert.readyOf': 'جاهز للإضافة {k} من {n} · إجمالي الجاهز {total}',
   'cert.partialDone': 'اتضافت {k} شهادة · فاضل {m} صف ({total}) لسه ما اتضافش وهو محفوظ في الجدول',
+
+  'cert.editTable': 'تعديل كجدول', 'cert.editTableTitle': 'تعديل الشهادات كجدول', 'cert.nameShort': 'الاسم', 'cert.saveChanges': 'حفظ التعديلات ({n})', 'cert.noChanges': 'لسه ما غيّرتش حاجة.',
+  'cert.editTableHint': 'الجدول فيه شهاداتك الشغّالة بقيمتها دلوقتي. غيّر أي خانة (القيمة، النسبة، النسبة عن، التواريخ، المدة) أو الصق عمود كامل. الخانات اللي اتغيّرت بتتلوّن، ومفيش حاجة بتتحفظ غير لما تضغط حفظ. تغيير القيمة بيعدّل القيمة المبدئية للشهادة بالفرق، وتغيير المدة أو تاريخ الفتح بيحسب مواعيد الفوايد من النهارده من غير ما يضيف فوائد قديمة.',
+  'cert.changesSummary': '{u} شهادة اتعدّلت · {a} جديدة · الإجمالي {total} (كان {before}) · فايدة سنوية ≈ {yearly}', 'cert.tableUpdated': 'اتعدّلت {u} شهادة، واتضافت {a}',
   'cert.section': 'الفائدة', 'cert.rate': 'نسبة الفائدة السنوية (%)', 'cert.every': 'بتتصرف كل', 'cert.monthly': 'شهر', 'cert.quarterly': '3 شهور', 'cert.semiannual': '6 شهور', 'cert.yearly': 'سنة', 'cert.maturity': 'في آخر المدة',
   'cert.first': 'أول فائدة بتاريخ', 'cert.start': 'تاريخ بداية الشهادة', 'cert.maturityDate': 'تاريخ الاستحقاق', 'cert.maturityOpt': 'تاريخ الاستحقاق (اختياري)',
   'cert.payTo': 'الفائدة بتتحط في', 'cert.reinvest': 'نفس الشهادة (تتراكم)', 'cert.fundFrom': 'اسحب المبلغ من حساب (اختياري، لشهادة جديدة)', 'cert.fundNone': 'لا',
@@ -241,6 +245,10 @@ const en = {
   'cert.recFix': 'If one of these is buying or redeeming a certificate, use "+ New certificate" or "Redeem certificate" so it is tied, or edit the entry.', 'cert.recShow': 'Show these entries', 'cert.filterNone': 'Not tied to a certificate',
   'cert.draftNotice': 'You have a certificates table that was not added: {n} row(s) · total {total}', 'cert.draftOpen': 'Continue the table', 'cert.readyOf': 'Ready to add {k} of {n} · total of the ready rows {total}',
   'cert.partialDone': '{k} certificates added · {m} row(s) ({total}) were not added and stay in the table',
+
+  'cert.editTable': 'Edit as table', 'cert.editTableTitle': 'Edit certificates as a table', 'cert.nameShort': 'Name', 'cert.saveChanges': 'Save changes ({n})', 'cert.noChanges': 'Nothing changed yet.',
+  'cert.editTableHint': 'The table lists your active certificates with their value today. Change any cell (value, rate, rate is per, dates, payout frequency) or paste a whole column. Changed cells are highlighted and nothing is saved until you press Save. Changing a value adjusts the certificate\'s starting value by the difference; a new frequency or opening date schedules interest from today and does not add old interest.',
+  'cert.changesSummary': '{u} updated · {a} new · total {total} (was {before}) · yearly interest ≈ {yearly}', 'cert.tableUpdated': '{u} certificates updated, {a} added',
   'cert.section': 'Interest', 'cert.rate': 'Annual interest rate (%)', 'cert.every': 'Paid every', 'cert.monthly': 'month', 'cert.quarterly': '3 months', 'cert.semiannual': '6 months', 'cert.yearly': 'year', 'cert.maturity': 'At maturity',
   'cert.first': 'First interest on', 'cert.start': 'Certificate start date', 'cert.maturityDate': 'Maturity date', 'cert.maturityOpt': 'Maturity date (optional)',
   'cert.payTo': 'Interest goes into', 'cert.reinvest': 'The certificate itself (compounds)', 'cert.fundFrom': 'Take the amount from an account (optional)', 'cert.fundNone': 'No',

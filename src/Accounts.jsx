@@ -142,6 +142,7 @@ export default function Accounts() {
   const [addFor, setAddFor] = useState(null); // account id for a new entry
   const [certForm, setCertForm] = useState(null); // { accId, cert|null }
   const [bulkAdd, setBulkAdd] = useState(null); // account id
+  const [tableEdit, setTableEdit] = useState(null); // { accId, rows }
   const [bulkEdit, setBulkEdit] = useState(null); // { accId, ids, done }
   const [certView, setCertView] = useState(null); // { accId, certId }
   const [redeem, setRedeem] = useState(null); // { accId, cert }
@@ -182,6 +183,7 @@ export default function Accounts() {
         />
       )}
       {bulkAdd && <BulkCertSheet accId={bulkAdd} onClose={() => setBulkAdd(null)} />}
+      {tableEdit && <BulkCertSheet mode="edit" accId={tableEdit.accId} certRows={tableEdit.rows} onClose={() => setTableEdit(null)} />}
       {bulkEdit && <BulkEditSheet accId={bulkEdit.accId} certIds={bulkEdit.ids} onClose={() => setBulkEdit(null)} onDone={() => { bulkEdit.done(); setBulkEdit(null); }} />}
       {certForm && <CertForm accId={certForm.accId} cert={certForm.cert} onClose={() => setCertForm(null)} />}
       {redeem && <RedeemSheet accId={redeem.accId} cert={redeem.cert} onClose={() => setRedeem(null)} />}
@@ -203,6 +205,7 @@ export default function Accounts() {
           onEditTransfer={(tr) => setTransfer({ transfer: tr })}
           onAddCert={() => setCertForm({ accId: detailAcc.id, cert: null })}
           onAddMany={() => setBulkAdd(detailAcc.id)}
+          onEditTable={(rows) => setTableEdit({ accId: detailAcc.id, rows })}
           onBulkEdit={(ids, done) => setBulkEdit({ accId: detailAcc.id, ids, done })}
           onBulkDelete={(ids, done) => {
             if (!window.confirm(t('cert.confirmDeleteMany', { n: ids.length }))) return;
