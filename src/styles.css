@@ -174,3 +174,15 @@ input, select, textarea { font-family: inherit; font-size: 16px; color: var(--in
 .mini span { font-size: 11px; color: var(--muted); }
 .mini input, .mini select { border: 0; background: transparent; height: 34px; min-width: 0; width: 100%; outline: none; padding: 0; }
 .paste { width: 100%; border: 1.5px solid var(--border); border-radius: 12px; background: var(--ground); padding: 10px; font-size: 14px; }
+.bulk-table-wrap { flex: none; overflow-x: auto; border-radius: 12px; background: var(--card); }
+.bulk-table { border-collapse: collapse; min-width: 880px; width: 100%; font-size: 13px; }
+.bulk-table th { text-align: start; font-size: 11px; color: var(--muted); font-weight: 600; padding: 8px 4px; white-space: nowrap; position: sticky; top: 0; background: var(--card); }
+.bulk-table td { padding: 3px 3px; vertical-align: middle; }
+.bulk-table td.nowrap { white-space: nowrap; }
+.bulk-table input, .bulk-table select { width: 100%; height: 38px; border: 1px solid var(--line); border-radius: 8px; background: var(--ground); padding: 0 6px; font-size: 13px; min-width: 0; }
+.bulk-table input.bad, .bulk-table select.bad { border-color: var(--danger); }
+.bulk-table td:nth-child(2), .bulk-table td:nth-child(3) { min-width: 84px; }
+.bulk-table td:nth-child(4) { min-width: 110px; }
+.bulk-table td:nth-child(5), .bulk-table td:nth-child(6) { min-width: 128px; }
+.bulk-table td:nth-child(7) { min-width: 110px; }
+.small-icon { width: 34px; height: 34px; font-size: 16px; }

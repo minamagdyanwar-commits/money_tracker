@@ -446,9 +446,28 @@ export function dueInterestDates(cert, today) {
   return out;
 }
 
+// What period the entered rate covers: per year (18% a year), per 6 months, per 3 months, per month, or for the
+// whole term (45% over a 3-year certificate). It is separate from how often the interest is paid out.
+export const RATE_BASES = ['year', 'half', 'quarter', 'month', 'term'];
+const BASIS_MONTHS = { year: 12, half: 6, quarter: 3, month: 1 };
+
+// Length in months of the period the rate covers (12 when the term is needed but its dates are missing).
+export function rateBasisMonths(cert) {
+  const basis = cert.rateBasis || 'year';
+  if (basis === 'term') {
+    const start = cert.startDate;
+    return start && cert.maturityDate && cert.maturityDate > start ? monthsBetween(start, cert.maturityDate) : 12;
+  }
+  return BASIS_MONTHS[basis] || 12;
+}
+
+// The same rate expressed per year.
+export const annualRate = (cert) => ((cert.rate || 0) * 12) / rateBasisMonths(cert);
+
+// Interest for one payout: balance x rate x (months paid for / months the rate covers).
 export function interestFor(cert, balance, date) {
-  const months = cert.every === 'maturity' ? monthsBetween(cert.startDate || date, date) : EVERY_MONTHS[cert.every];
-  return round2((Math.max(balance, 0) * cert.rate * months) / 1200);
+  const payMonths = cert.every === 'maturity' ? monthsBetween(cert.startDate || date, date) : EVERY_MONTHS[cert.every];
+  return round2((Math.max(balance, 0) * (cert.rate || 0) * payMonths) / (100 * rateBasisMonths(cert)));
 }
 
 // The next `n` payouts after `today`, estimated on `balance` (no compounding).
@@ -479,7 +498,7 @@ export function certSummary(acc, txs, transfers, today) {
     let earned = 0;
     for (const t of txs) if (t.certId === cert.id && t.autoInterest && t.date <= today) earned += t.amount;
     const upcoming = cert.closed ? [] : upcomingInterest(cert, balance, today, 6);
-    return { cert, balance, earned, upcoming, next: upcoming[0] || null, yearly: cert.closed ? 0 : (balance * (cert.rate || 0)) / 100 };
+    return { cert, balance, earned, upcoming, next: upcoming[0] || null, yearly: cert.closed ? 0 : (balance * annualRate(cert)) / 100 };
   });
   const active = rows.filter((r) => !r.cert.closed);
   return {
@@ -588,12 +607,13 @@ export function migrateCertificates(data) {
 // A certificate from its terms. `startDate` is the day it was placed: the first interest is one period
 // later. Unless `includePast`, interest that already came due before today is marked as handled
 // (the user has already received and logged it), so only future payouts are credited.
-export function buildCert({ name, value, rate, every, startDate, maturityDate, payoutAccountId }, today, includePast = false) {
+export function buildCert({ name, value, rate, rateBasis = 'year', every, startDate, maturityDate, payoutAccountId }, today, includePast = false) {
   const cert = {
     id: newId(),
     name,
     openingAmount: value,
     rate,
+    rateBasis,
     every,
     startDate,
     maturityDate: maturityDate || undefined,
@@ -622,6 +642,14 @@ export function bulkEditCerts(data, accountId, certIds, changes, today) {
       if (changes.rate !== undefined) next.rate = changes.rate;
       if (changes.payoutAccountId !== undefined) next.payoutAccountId = changes.payoutAccountId;
       if (changes.maturityDate !== undefined) next.maturityDate = changes.maturityDate || undefined;
+      if (changes.rateBasis !== undefined) {
+        // "for the whole term" needs both the opening and the maturity date to know how long the term is
+        if (changes.rateBasis === 'term' && !(cert.startDate && next.maturityDate)) {
+          skipped += 1;
+          return cert;
+        }
+        next.rateBasis = changes.rateBasis;
+      }
       if (changes.every !== undefined && changes.every !== cert.every) {
         const anchor = cert.startDate || cert.firstDate;
         if (!anchor || (changes.every === 'maturity' && !next.maturityDate)) {
@@ -710,4 +738,38 @@ export function parseCertLines(text, today) {
     rows.push({ value, rate, startDate, every, maturityDate: maturityDate || '' });
   }
   return { rows, skipped };
+}
+
+// ---- reading cells (typed or pasted) for the certificates table ----------------
+
+export function parseNumberText(text) {
+  const n = parseFloat(westernDigits(String(text ?? '')).replace(/[,\s%]/g, ''));
+  return Number.isFinite(n) ? n : NaN;
+}
+
+const BASIS_WORDS = {
+  year: ['year', 'yearly', 'annual', 'annually', 'per year', 'pa', 'p.a.', '12', 'سنوي', 'سنويا', 'سنويًا', 'في السنة', 'كل سنة'],
+  half: ['half', 'half year', 'semiannual', 'semi-annual', 'per 6 months', '6', 'نصف سنوي', 'كل 6 شهور', 'كل ٦ شهور'],
+  quarter: ['quarter', 'quarterly', 'per 3 months', '3', 'ربع سنوي', 'كل 3 شهور', 'كل ٣ شهور'],
+  month: ['month', 'monthly', 'per month', '1', 'شهري', 'شهريا', 'شهريًا', 'في الشهر', 'كل شهر'],
+  term: ['term', 'whole term', 'total', 'cumulative', 'over the term', 'المدة', 'المدة كلها', 'عن المدة', 'عن المدة كلها', 'كامل المدة', 'تراكمي', 'اجمالي', 'إجمالي'],
+};
+export function parseBasis(text) {
+  const w = westernDigits(String(text || '')).trim().toLowerCase();
+  return Object.keys(BASIS_WORDS).find((k) => BASIS_WORDS[k].includes(w)) || null;
+}
+
+// One table cell: returns the normalised text to keep, or null when the text cannot be read.
+// col is 'value' | 'rate' | 'basis' | 'every' | 'startDate' | 'maturityDate'. Empty text clears a cell.
+export function parseCertCell(col, text) {
+  const raw = String(text ?? '').trim();
+  if (!raw) return '';
+  if (col === 'value' || col === 'rate') {
+    const n = parseNumberText(raw);
+    return n > 0 ? String(n) : null;
+  }
+  if (col === 'basis') return parseBasis(raw);
+  if (col === 'every') return parseEvery(raw);
+  if (col === 'startDate' || col === 'maturityDate') return parseDateText(raw);
+  return null;
 }

@@ -418,3 +418,63 @@ test('parseCertLines reads pasted rows and counts the unreadable ones', () => {
     [30000, 19, '2026-11-12', 'monthly', ''],
   ]);
 });
+
+test('rate basis: the rate can cover a year, part of a year, or the whole term, independent of how often it is paid', () => {
+  const base = { rate: 18, every: 'monthly', startDate: '2026-01-01', maturityDate: '2029-01-01' };
+  // 18% per year paid monthly
+  assert.equal(L.interestFor({ ...base, rateBasis: 'year' }, 100000), 1500);
+  assert.equal(L.interestFor(base, 100000), 1500); // no basis = per year (older certificates)
+  // 45% for the whole 3-year term paid monthly: 100000 x 45% / 36
+  assert.equal(L.interestFor({ ...base, rate: 45, rateBasis: 'term' }, 100000), 1250);
+  // 45% for the whole term paid at maturity = all of it
+  assert.equal(L.interestFor({ ...base, rate: 45, rateBasis: 'term', every: 'maturity' }, 100000, '2029-01-01'), 45000);
+  // 4.5% every quarter paid quarterly, and paid monthly
+  assert.equal(L.interestFor({ ...base, rate: 4.5, rateBasis: 'quarter', every: 'quarterly' }, 100000), 4500);
+  assert.equal(L.interestFor({ ...base, rate: 4.5, rateBasis: 'quarter', every: 'monthly' }, 100000), 1500);
+  // 1.5% per month paid yearly
+  assert.equal(L.interestFor({ ...base, rate: 1.5, rateBasis: 'month', every: 'yearly' }, 100000), 18000);
+  // missing dates for "whole term": falls back to a 12 month term rather than dividing by nothing
+  assert.equal(L.rateBasisMonths({ rate: 10, rateBasis: 'term' }), 12);
+  assert.equal(L.annualRate({ ...base, rate: 45, rateBasis: 'term' }), 15);
+  assert.equal(L.annualRate({ rate: 4.5, rateBasis: 'quarter' }), 18);
+});
+
+test('certSummary yearly interest uses the annualised rate', () => {
+  const cert = { id: 'k', name: 'T', openingAmount: 100000, rate: 45, rateBasis: 'term', every: 'monthly', startDate: '2026-01-01', maturityDate: '2029-01-01', firstDate: '2026-02-01', paid: [] };
+  const s = L.certSummary({ id: 'c', type: 'certificate', certs: [cert] }, [], [], '2026-06-15');
+  assert.equal(s.yearly, 15000);
+  assert.equal(s.rows[0].next.amount, 1250);
+});
+
+test('buildCert keeps the rate basis; accrual follows it', () => {
+  const c = L.buildCert({ name: 'T', value: 36000, rate: 36, rateBasis: 'term', every: 'monthly', startDate: '2026-08-10', maturityDate: '2029-08-10', payoutAccountId: 'bank' }, '2026-11-12');
+  assert.equal(c.rateBasis, 'term');
+  const data = { accounts: [{ id: 'c', type: 'certificate', openingBalance: 36000, certs: [c] }, { id: 'bank', type: 'bank' }], transactions: [], transfers: [] };
+  assert.deepEqual(L.accrueInterest(data, '2026-12-11').transactions.map((t) => [t.date, t.amount]), [['2026-12-10', 360]]); // 36000 x 36% / 36
+});
+
+test('parseBasis / parseCertCell read table cells in English and Arabic', () => {
+  assert.equal(L.parseBasis('سنوي'), 'year');
+  assert.equal(L.parseBasis('Annual'), 'year');
+  assert.equal(L.parseBasis('عن المدة كلها'), 'term');
+  assert.equal(L.parseBasis('ربع سنوي'), 'quarter');
+  assert.equal(L.parseBasis('?'), null);
+  assert.equal(L.parseCertCell('value', '100,000'), '100000');
+  assert.equal(L.parseCertCell('rate', '١٨٫٥%'), '18.5');
+  assert.equal(L.parseCertCell('rate', 'abc'), null);
+  assert.equal(L.parseCertCell('value', ''), '');
+  assert.equal(L.parseCertCell('startDate', '05/03/2026'), '2026-03-05');
+  assert.equal(L.parseCertCell('maturityDate', '2029-03-05'), '2029-03-05');
+  assert.equal(L.parseCertCell('every', 'شهري'), 'monthly');
+  assert.equal(L.parseCertCell('basis', 'term'), 'term');
+});
+
+test('bulkEditCerts can change the rate basis; "term" needs both dates', () => {
+  const mk = (id, extra = {}) => ({ id, name: id, openingAmount: 1000, rate: 10, every: 'monthly', startDate: '2026-08-10', maturityDate: '2029-08-10', firstDate: '2026-09-10', payoutAccountId: 'bank', paid: [], ...extra });
+  const data = { accounts: [{ id: 'c', type: 'certificate', certs: [mk('a'), mk('nodates', { maturityDate: undefined }), mk('q')] }], transactions: [], transfers: [] };
+  const r = L.bulkEditCerts(data, 'c', ['a', 'nodates'], { rateBasis: 'term' }, '2026-11-12');
+  assert.equal(r.data.accounts[0].certs[0].rateBasis, 'term');
+  assert.equal(r.data.accounts[0].certs[1].rateBasis, undefined);
+  assert.equal(r.skipped, 1);
+  assert.equal(L.bulkEditCerts(data, 'c', ['q'], { rateBasis: 'quarter' }, '2026-11-12').data.accounts[0].certs[2].rateBasis, 'quarter');
+});
