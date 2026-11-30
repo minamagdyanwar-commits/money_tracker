@@ -1,9 +1,10 @@
 import { useMemo, useState } from 'react';
 import { useApp } from './store.jsx';
-import { accountLedger, addMonths, balanceSeries, certSummary, fmt, isoDate, monthOf, monthRange, monthlyFlow, periodRange, sortCertRows } from './logic.js';
+import { accountLedger, addMonths, balanceSeries, certReconcile, certSummary, fmt, isoDate, monthOf, monthRange, monthlyFlow, periodRange, sortCertRows } from './logic.js';
 import { BarChart, Field, Icon, TrendChart } from './ui.jsx';
 import { BalanceText, CreditMeter, certRateLine } from './AccountBits.jsx';
 import { CertLadder, CertTimeline, CertValues } from './CertCharts.jsx';
+import { draftInfo } from './CertSheets.jsx';
 
 const PRESETS = ['month', '3m', '6m', 'year', 'all', 'custom'];
 const PAGE = 25;
@@ -49,7 +50,8 @@ export default function AccountPage({ acc, onBack, onEdit, onTransfer, onAdd, on
   const q = query.trim().toLowerCase();
   const label = (r) => (r.kind === 'tx' ? catName(r.tx.categoryId) : t(r.delta > 0 ? 'tr.in' : 'tr.out', { name: accName(r.otherId) }));
   const noteOf = (r) => (r.kind === 'tx' ? r.tx.note : r.transfer.note);
-  const certOf = (r) => (r.kind === 'tx' ? r.tx.certId : r.transfer.certId);
+  const certIds = new Set((acc.certs || []).map((c) => c.id));
+  const certOf = (r) => { const id = r.kind === 'tx' ? r.tx.certId : r.transfer.certId; return certIds.has(id) ? id : 'none'; };
   const rows = [...ledger.rows]
     .reverse()
     .filter((r) => (certFilter === 'all' || certOf(r) === certFilter) && (filter === 'all' || (filter === 'in' && r.delta > 0) || (filter === 'out' && r.delta < 0) || (filter === 'transfer' && r.kind === 'transfer')) && (!q || label(r).toLowerCase().includes(q) || (noteOf(r) || '').toLowerCase().includes(q)));
@@ -64,6 +66,8 @@ export default function AccountPage({ acc, onBack, onEdit, onTransfer, onAdd, on
   }
 
   const isCert = acc.type === 'certificate';
+  const recon = isCert ? certReconcile(acc, state.transactions, state.transfers, today) : null;
+  const draft = isCert ? draftInfo(acc.id) : null;
   const summary = isCert ? certSummary(acc, state.transactions, state.transfers, today) : null;
   // sorted list (redeemed ones last) and the active ones for the charts
   const sortedRows = isCert ? sortCertRows(summary.rows.filter((r) => !r.cert.closed), sortKey, sortDir).concat(summary.rows.filter((r) => r.cert.closed)) : [];
@@ -99,6 +103,12 @@ export default function AccountPage({ acc, onBack, onEdit, onTransfer, onAdd, on
         <button className="btn small secondary" onClick={onEdit}>{t('common.edit')}</button>
       </div>
 
+      {draft && (
+        <div className="card notice">
+          <div>{t('cert.draftNotice', { n: draft.n, total: fmt(draft.total) + ' ' + cur })}</div>
+          <button className="btn small" onClick={onAddMany}>{t('cert.draftOpen')}</button>
+        </div>
+      )}
       {isCert && (
         <div className="card">
           <h3>{t('cert.title')} <span className="muted small">({summary.rows.length})</span></h3>
@@ -106,6 +116,17 @@ export default function AccountPage({ acc, onBack, onEdit, onTransfer, onAdd, on
             <div className="empty">{t('cert.noCerts')}</div>
           ) : (
             <>
+              {recon && Math.abs(recon.diff) >= 0.5 && (
+                <div className="card recon" role="status">
+                  <div className="bold">{t('cert.recTitle')}</div>
+                  <div className="small">{t('cert.recBody', { ledger: fmt(recon.ledger) + ' ' + cur, total: fmt(recon.certTotal) + ' ' + cur, diff: (recon.diff > 0 ? '+' : '−') + fmt(Math.abs(recon.diff)) + ' ' + cur })}</div>
+                  {Math.abs(recon.openingGap) >= 0.5 && <div className="small">• {t('cert.recOpening', { amt: (recon.openingGap > 0 ? '+' : '−') + fmt(Math.abs(recon.openingGap)) })}</div>}
+                  {Math.abs(recon.untiedEntries) >= 0.5 && <div className="small">• {t('cert.recEntries', { amt: (recon.untiedEntries > 0 ? '+' : '−') + fmt(Math.abs(recon.untiedEntries)) })}</div>}
+                  {Math.abs(recon.untiedTransfers) >= 0.5 && <div className="small">• {t('cert.recTransfers', { amt: (recon.untiedTransfers > 0 ? '+' : '−') + fmt(Math.abs(recon.untiedTransfers)) })}</div>}
+                  <div className="small muted">{t('cert.recFix')}</div>
+                  {recon.untiedCount > 0 && <button className="btn small secondary" onClick={() => { setPreset('all'); setCertFilter('none'); }}>{t('cert.recShow')}</button>}
+                </div>
+              )}
               <div className="stats four">
                 <div className="stat"><div>{t('cert.totalValue')}</div><div dir="ltr">{fmt(summary.value)}</div></div>
                 <div className="stat"><div>{t('cert.yearlyInterest')}</div><div dir="ltr">{fmt(summary.yearly)}</div></div>
@@ -224,6 +245,7 @@ export default function AccountPage({ acc, onBack, onEdit, onTransfer, onAdd, on
           <Field label="">
             <select aria-label={t('cert.title')} value={certFilter} onChange={(e) => { setCertFilter(e.target.value); setLimit(PAGE); }}>
               <option value="all">{t('cert.allCerts')}</option>
+              <option value="none">{t('cert.filterNone')}</option>
               {summary.rows.map((r) => <option key={r.cert.id} value={r.cert.id}>{r.cert.name}</option>)}
             </select>
           </Field>

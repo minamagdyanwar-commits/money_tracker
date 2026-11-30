@@ -78,6 +78,12 @@ const ar = {
   'cert.legendDone': 'عدّى', 'cert.legendLeft': 'فاضل', 'cert.legendDue': 'استحق', 'cert.maturesOn': 'يستحق {date}', 'cert.opened': 'فُتحت {date}',
 
   'cert.rowIssue': 'صف {n}: ناقص {what}', 'cert.addReadyOnly': 'أضف الصفوف الكاملة بس ({n})', 'cert.draftRestored': 'رجّعنا الجدول اللي كنت بتكتبه ومكانش اتحفظ.', 'cert.startOver': 'ابدأ من الأول',
+
+  'cert.recTitle': 'رصيد الحساب مختلف عن إجمالي الشهادات', 'cert.recBody': 'رصيد الحساب {ledger} وإجمالي قيم الشهادات {total}. الفرق {diff}، وسببه:',
+  'cert.recOpening': 'رصيد ابتدائي للحساب مش متوزّع على شهادات: {amt}', 'cert.recEntries': 'عمليات على الحساب مش مربوطة بشهادة: {amt}', 'cert.recTransfers': 'تحويلات مش مربوطة بشهادة: {amt}',
+  'cert.recFix': 'لو الحركة دي شراء أو فك شهادة، استخدم "+ شهادة جديدة" أو "فك الشهادة" عشان تتربط، أو عدّل الحركة.', 'cert.recShow': 'اعرض الحركات دي', 'cert.filterNone': 'مش مربوطة بشهادة',
+  'cert.draftNotice': 'عندك جدول شهادات ما اتضافش: {n} صف · إجمالي {total}', 'cert.draftOpen': 'كمّل الجدول', 'cert.readyOf': 'جاهز للإضافة {k} من {n} · إجمالي الجاهز {total}',
+  'cert.partialDone': 'اتضافت {k} شهادة · فاضل {m} صف ({total}) لسه ما اتضافش وهو محفوظ في الجدول',
   'cert.section': 'الفائدة', 'cert.rate': 'نسبة الفائدة السنوية (%)', 'cert.every': 'بتتصرف كل', 'cert.monthly': 'شهر', 'cert.quarterly': '3 شهور', 'cert.semiannual': '6 شهور', 'cert.yearly': 'سنة', 'cert.maturity': 'في آخر المدة',
   'cert.first': 'أول فائدة بتاريخ', 'cert.start': 'تاريخ بداية الشهادة', 'cert.maturityDate': 'تاريخ الاستحقاق', 'cert.maturityOpt': 'تاريخ الاستحقاق (اختياري)',
   'cert.payTo': 'الفائدة بتتحط في', 'cert.reinvest': 'نفس الشهادة (تتراكم)', 'cert.fundFrom': 'اسحب المبلغ من حساب (اختياري، لشهادة جديدة)', 'cert.fundNone': 'لا',
@@ -229,6 +235,12 @@ const en = {
   'cert.legendDone': 'Elapsed', 'cert.legendLeft': 'Remaining', 'cert.legendDue': 'Matured', 'cert.maturesOn': 'Matures {date}', 'cert.opened': 'Opened {date}',
 
   'cert.rowIssue': 'Row {n}: missing {what}', 'cert.addReadyOnly': 'Add only the complete rows ({n})', 'cert.draftRestored': 'Restored the table you were typing, which had not been saved.', 'cert.startOver': 'Start over',
+
+  'cert.recTitle': 'The balance differs from the certificates total', 'cert.recBody': 'Account balance {ledger}, total value of certificates {total}. The difference is {diff}, because of:',
+  'cert.recOpening': 'Opening balance of the account not assigned to certificates: {amt}', 'cert.recEntries': 'Entries on the account not tied to a certificate: {amt}', 'cert.recTransfers': 'Transfers not tied to a certificate: {amt}',
+  'cert.recFix': 'If one of these is buying or redeeming a certificate, use "+ New certificate" or "Redeem certificate" so it is tied, or edit the entry.', 'cert.recShow': 'Show these entries', 'cert.filterNone': 'Not tied to a certificate',
+  'cert.draftNotice': 'You have a certificates table that was not added: {n} row(s) · total {total}', 'cert.draftOpen': 'Continue the table', 'cert.readyOf': 'Ready to add {k} of {n} · total of the ready rows {total}',
+  'cert.partialDone': '{k} certificates added · {m} row(s) ({total}) were not added and stay in the table',
   'cert.section': 'Interest', 'cert.rate': 'Annual interest rate (%)', 'cert.every': 'Paid every', 'cert.monthly': 'month', 'cert.quarterly': '3 months', 'cert.semiannual': '6 months', 'cert.yearly': 'year', 'cert.maturity': 'At maturity',
   'cert.first': 'First interest on', 'cert.start': 'Certificate start date', 'cert.maturityDate': 'Maturity date', 'cert.maturityOpt': 'Maturity date (optional)',
   'cert.payTo': 'Interest goes into', 'cert.reinvest': 'The certificate itself (compounds)', 'cert.fundFrom': 'Take the amount from an account (optional)', 'cert.fundNone': 'No',

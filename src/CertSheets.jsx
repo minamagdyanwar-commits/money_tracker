@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useApp } from './store.jsx';
-import { RATE_BASES, addDays, addMonthsToDate, annualRate, bulkEditCerts, buildCert, certBalance, certSummary, dueInterestDates, fmt, interestFor, isoDate, newId, parseCertCell, parseCertLines } from './logic.js';
+import { RATE_BASES, addDays, addMonthsToDate, annualRate, bulkEditCerts, buildCert, certBalance, certSummary, dueInterestDates, fmt, interestFor, isoDate, newId, parseCertCell, parseCertLines, parseNumberText, parseRateText } from './logic.js';
 import { Field, Sheet, numericOnly, parseAmount } from './ui.jsx';
 import { certRateLine } from './AccountBits.jsx';
 
@@ -228,7 +228,7 @@ export function CertDetail({ accId, certId, onClose, onEdit, onRedeem, onEditTx 
 }
 
 // The unsaved table is kept in this browser (per certificates account) until it is added or cleared.
-function readDraft(key) {
+export function readDraft(key) {
   try {
     const d = JSON.parse(localStorage.getItem(key) || 'null');
     return d && Array.isArray(d.rows) && d.rows.length ? d : null;
@@ -253,8 +253,8 @@ const needsTerm = (r) => r.basis === 'term' || r.every === 'maturity';
 // What is wrong with a filled row, by column (an empty object means it is ready).
 const rowProblems = (r) => {
   const p = {};
-  if (!(parseFloat(r.value) > 0)) p.value = true;
-  if (!(parseFloat(r.rate) > 0)) p.rate = true;
+  if (!(parseNumberText(r.value) > 0)) p.value = true;
+  if (!(parseRateText(r.rate) > 0)) p.rate = true;
   if (!r.basis) p.basis = true;
   if (!r.every) p.every = true;
   if (!r.startDate) p.startDate = true;
@@ -262,7 +262,7 @@ const rowProblems = (r) => {
   if (r.startDate && r.maturityDate && r.maturityDate <= r.startDate) p.maturityDate = true;
   return p;
 };
-const rowTerms = (r) => ({ rate: parseFloat(r.rate), rateBasis: r.basis || 'year', every: r.every, startDate: r.startDate, maturityDate: r.maturityDate });
+const rowTerms = (r) => ({ rate: parseRateText(r.rate), rateBasis: r.basis || 'year', every: r.every, startDate: r.startDate, maturityDate: r.maturityDate });
 
 // Add many certificates at once as a table: one row per certificate. Type down a column (Enter goes to the
 // next row), paste a whole column or a block from Excel, or type a list for one column in the box above the table.
@@ -374,16 +374,16 @@ export function BulkCertSheet({ accId, onClose }) {
   const filled = rows.filter((r) => !rowBlank(r));
   const problems = rows.map((r) => (rowBlank(r) ? {} : rowProblems(r)));
   const valid = filled.length > 0 && problems.every((p) => Object.keys(p).length === 0);
-  const total = filled.reduce((a, r) => a + (parseFloat(r.value) || 0), 0);
-  const yearly = filled.reduce((a, r) => a + ((parseFloat(r.value) || 0) * (rowProblems(r).rate || rowProblems(r).basis ? 0 : annualRate(rowTerms(r)))) / 100, 0);
+  const total = filled.reduce((a, r) => a + (parseNumberText(r.value) || 0), 0);
+  const yearly = filled.reduce((a, r) => a + ((parseNumberText(r.value) || 0) * (rowProblems(r).rate || rowProblems(r).basis ? 0 : annualRate(rowTerms(r)))) / 100, 0);
 
   const readyRows = filled.filter((r) => Object.keys(rowProblems(r)).length === 0);
   const issues = rows.flatMap((r, i) => (rowBlank(r) ? [] : [{ n: i + 1, cols: COLS.filter((c) => problems[i][c]) }])).filter((x) => x.cols.length);
 
   const saveRows = (list) => {
     const certs = list.map((r) => {
-      const value = parseFloat(r.value);
-      const rate = parseFloat(r.rate);
+      const value = parseNumberText(r.value);
+      const rate = parseRateText(r.rate);
       return buildCert(
         { name: `${fmt(value)} · ${r.startDate}`, value, rate, rateBasis: r.basis, every: r.every, startDate: r.startDate, maturityDate: r.maturityDate, payoutAccountId: payTo === 'self' ? '' : payTo },
         today,
@@ -394,7 +394,8 @@ export function BulkCertSheet({ accId, onClose }) {
     // rows that were not added (incomplete ones) stay in the draft for next time
     const rest = filled.filter((r) => !list.includes(r));
     writeDraft(draftKey, rest.length ? { rows: rest, payTo, includePast } : null);
-    toast(t('cert.bulkDone', { n: certs.length }));
+    const restTotal = rest.reduce((a, r) => a + (parseNumberText(r.value) || 0), 0);
+    toast(rest.length ? t('cert.partialDone', { k: certs.length, m: rest.length, total: fmt(restTotal) + ' ' + cur }) : t('cert.bulkDone', { n: certs.length }));
     onClose();
   };
   // The button always responds: it adds when everything is complete, otherwise it points at what is missing.
@@ -480,7 +481,7 @@ export function BulkCertSheet({ accId, onClose }) {
           <tbody>
             {rows.map((r, i) => {
               const ok = !rowBlank(r) && Object.keys(problems[i]).length === 0;
-              const payout = ok ? interestFor(rowTerms(r), parseFloat(r.value), r.every === 'maturity' ? r.maturityDate : today) : null;
+              const payout = ok ? interestFor(rowTerms(r), parseNumberText(r.value), r.every === 'maturity' ? r.maturityDate : today) : null;
               return (
                 <tr key={r.key}>
                   <td className="muted">{i + 1}</td>
@@ -510,6 +511,9 @@ export function BulkCertSheet({ accId, onClose }) {
       )}
 
       {filled.length > 0 && <div className="muted small bold">{t('cert.bulkSummary', { n: filled.length, total: fmt(total) + ' ' + cur, yearly: fmt(yearly) + ' ' + cur })}</div>}
+      {filled.length > 0 && !valid && readyRows.length > 0 && (
+        <div className="small bold">{t('cert.readyOf', { k: readyRows.length, n: filled.length, total: fmt(readyRows.reduce((a, r) => a + (parseNumberText(r.value) || 0), 0)) + ' ' + cur })}</div>
+      )}
       {filled.length > 0 && !valid && (
         <div className="small bad-text" role="alert">
           <div>{t('cert.bulkNeed')}</div>
@@ -578,4 +582,12 @@ export function BulkEditSheet({ accId, certIds, onClose, onDone }) {
       <button className="btn block" disabled={!any} onClick={apply}>{t('cert.applyEdit', { n: certIds.length })}</button>
     </Sheet>
   );
+}
+
+// Rows and total of the unsaved certificates table kept for this account (null when there is none).
+export function draftInfo(accId) {
+  const d = readDraft(`expense-tracker:cert-draft:${accId}`);
+  if (!d) return null;
+  const rows = d.rows.filter((r) => !rowBlank(r));
+  return rows.length ? { n: rows.length, total: rows.reduce((a, r) => a + (parseNumberText(r.value) || 0), 0) } : null;
 }

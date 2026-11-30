@@ -532,3 +532,39 @@ test('maturityLadder groups the money by month, quarter or year, with gaps and o
 test('fmtCompact', () => {
   assert.deepEqual([800, 1250, 45000, 1250000, 12000000].map(L.fmtCompact), ['800', '1.3k', '45k', '1.3M', '12M']);
 });
+
+test('parseRateText / parseCertCell: thousands commas in values, decimal commas in rates', () => {
+  assert.equal(L.parseRateText('18,5'), 18.5);
+  assert.equal(L.parseRateText('18.5%'), 18.5);
+  assert.equal(L.parseRateText('١٨٫٥'), 18.5);
+  assert.equal(L.parseCertCell('rate', '21,5'), '21.5');
+  assert.equal(L.parseNumberText('75,000'), 75000);
+  assert.equal(L.parseNumberText('1,250,000'), 1250000);
+});
+
+test('certReconcile explains the gap between the account balance and the certificates total', () => {
+  const k1 = { id: 'k1', name: 'A', openingAmount: 400000, rate: 10, every: 'monthly', paid: [] };
+  const k2 = { id: 'k2', name: 'B', openingAmount: 250000, rate: 10, every: 'monthly', paid: [] };
+  const acc = { id: 'c', type: 'certificate', openingBalance: 650000, certs: [k1, k2] };
+  // consistent account: no gap
+  const clean = L.certReconcile(acc, [], [], '2026-11-30');
+  assert.equal(clean.diff, 0);
+  assert.equal(clean.certTotal, 650000);
+  // a plain transfer out of 75,000 (not tied to a certificate) makes the balance lower than the certificates total
+  const transfers = [{ id: 't', date: '2026-11-01', fromId: 'c', toId: 'bank', amount: 75000 }];
+  const r = L.certReconcile(acc, [], transfers, '2026-11-30');
+  assert.equal(r.ledger, 575000);
+  assert.equal(r.certTotal, 650000);
+  assert.equal(r.diff, -75000);
+  assert.equal(r.untiedTransfers, -75000);
+  assert.equal(r.untiedCount, 1);
+  // an expense on the account and an unassigned opening amount are explained too
+  const acc2 = { ...acc, openingBalance: 700000 };
+  const txs = [{ id: 'x', accountId: 'c', type: 'expense', amount: 5000, date: '2026-11-02' }, { id: 'y', accountId: 'c', type: 'income', amount: 100, date: '2026-11-03', certId: 'k1' }];
+  const r2 = L.certReconcile(acc2, txs, [], '2026-11-30');
+  assert.equal(r2.openingGap, 50000);
+  assert.equal(r2.untiedEntries, -5000);
+  assert.equal(r2.diff, r2.openingGap + r2.untiedEntries + r2.untiedTransfers);
+  // tied entries (certId of an existing certificate) never count as a gap
+  assert.equal(r2.ledger - r2.certTotal, 45000);
+});
