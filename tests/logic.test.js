@@ -478,3 +478,57 @@ test('bulkEditCerts can change the rate basis; "term" needs both dates', () => {
   assert.equal(r.skipped, 1);
   assert.equal(L.bulkEditCerts(data, 'c', ['q'], { rateBasis: 'quarter' }, '2026-11-12').data.accounts[0].certs[2].rateBasis, 'quarter');
 });
+
+const rowOf = (id, balance, startDate, maturityDate, extra = {}) => ({ balance, cert: { id, startDate, maturityDate, ...extra } });
+
+test('sortCertRows sorts by maturity, opening and value; certificates without the date go last', () => {
+  const rows = [rowOf('a', 100, '2026-03-01', '2028-03-01'), rowOf('b', 300, '2025-01-01', '2027-01-01'), rowOf('c', 200, undefined, undefined), rowOf('d', 50, '2026-06-01', '2026-12-01')];
+  const ids = (key, dir) => L.sortCertRows(rows, key, dir).map((r) => r.cert.id).join('');
+  assert.equal(ids('maturity', 'asc'), 'dbac');
+  assert.equal(ids('maturity', 'desc'), 'abdc');
+  assert.equal(ids('opening', 'asc'), 'badc');
+  assert.equal(ids('opening', 'desc'), 'dabc');
+  assert.equal(ids('value', 'desc'), 'bcad');
+  assert.equal(ids('value', 'asc'), 'dacb');
+});
+
+test('certTimeline places each certificate between its opening and maturity dates', () => {
+  const rows = [rowOf('a', 1, '2026-01-01', '2027-01-01'), rowOf('open', 1, '2026-07-01', undefined), rowOf('nostart', 1, undefined, '2026-12-01')];
+  const t = L.certTimeline(rows, '2026-07-01');
+  assert.equal(t.from, '2026-01-01');
+  assert.equal(t.to, '2027-01-01');
+  const [a, open, nostart] = t.bars;
+  assert.equal(a.left, 0);
+  assert.ok(Math.abs(a.width - 100) < 0.001);
+  assert.ok(Math.abs(a.elapsed - 181 / 365) < 0.001);
+  assert.equal(open.open, true);
+  assert.equal(open.left + open.width, 100);
+  assert.equal(nostart.noStart, true);
+  assert.equal(nostart.left, 0);
+  assert.ok(t.todayPct > 40 && t.todayPct < 60);
+  assert.ok(t.ticks.length >= 5 && t.ticks.every((x) => x.pct >= 0 && x.pct <= 100));
+  // a lone certificate still gets a usable axis
+  const solo = L.certTimeline([rowOf('s', 1, '2026-07-01', '2026-08-01')], '2026-07-15');
+  assert.ok(diffDaysOf(solo.from, solo.to) >= 120);
+});
+const diffDaysOf = (a, b) => L.diffDays(a, b);
+
+test('maturityLadder groups the money by month, quarter or year, with gaps and overdue flags', () => {
+  const rows = [rowOf('a', 100, '2026-01-01', '2026-12-15'), rowOf('b', 50, '2026-01-01', '2026-12-30'), rowOf('c', 70, '2026-01-01', '2027-02-10'), rowOf('x', 999, '2026-01-01', '2027-03-01', { closed: true }), rowOf('n', 5, '2026-01-01', undefined)];
+  const m = L.maturityLadder(rows, '2026-12-20');
+  assert.equal(m.unit, 'month');
+  assert.deepEqual(m.buckets.map((b) => [b.key, b.amount]), [['2026-12', 150], ['2027-01', 0], ['2027-02', 70]]);
+  assert.equal(m.buckets[0].due, true); // one of the two December maturities is already past
+  assert.equal(m.buckets[2].due, false);
+  const long = L.maturityLadder([rowOf('a', 1, '2026-01-01', '2026-03-01'), rowOf('b', 2, '2026-01-01', '2028-09-01')], '2026-01-01');
+  assert.equal(long.unit, 'quarter');
+  assert.deepEqual([long.buckets[0].key, long.buckets[long.buckets.length - 1].key], ['2026-Q1', '2028-Q3']);
+  const years = L.maturityLadder([rowOf('a', 1, '2026-01-01', '2026-03-01'), rowOf('b', 2, '2026-01-01', '2032-09-01')], '2026-01-01');
+  assert.equal(years.unit, 'year');
+  assert.equal(years.buckets.length, 7);
+  assert.deepEqual(L.maturityLadder([rowOf('n', 1, '2026-01-01', undefined)], '2026-01-01').buckets, []);
+});
+
+test('fmtCompact', () => {
+  assert.deepEqual([800, 1250, 45000, 1250000, 12000000].map(L.fmtCompact), ['800', '1.3k', '45k', '1.3M', '12M']);
+});

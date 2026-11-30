@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react';
 import { useApp } from './store.jsx';
-import { accountLedger, addMonths, balanceSeries, certSummary, fmt, isoDate, monthOf, monthRange, monthlyFlow, periodRange } from './logic.js';
+import { accountLedger, addMonths, balanceSeries, certSummary, fmt, isoDate, monthOf, monthRange, monthlyFlow, periodRange, sortCertRows } from './logic.js';
 import { BarChart, Field, Icon, TrendChart } from './ui.jsx';
 import { BalanceText, CreditMeter, certRateLine } from './AccountBits.jsx';
+import { CertLadder, CertTimeline, CertValues } from './CertCharts.jsx';
 
 const PRESETS = ['month', '3m', '6m', 'year', 'all', 'custom'];
 const PAGE = 25;
@@ -21,6 +22,9 @@ export default function AccountPage({ acc, onBack, onEdit, onTransfer, onAdd, on
   const [limit, setLimit] = useState(PAGE);
   const [certFilter, setCertFilter] = useState('all');
   const [selecting, setSelecting] = useState(false);
+  const [sortKey, setSortKey] = useState('maturity');
+  const [sortDir, setSortDir] = useState('asc');
+  const [view, setView] = useState('timeline');
   const [picked, setPicked] = useState([]);
 
   const range = preset === 'custom' ? { from: customFrom, to: customTo } : periodRange(preset, today);
@@ -61,6 +65,14 @@ export default function AccountPage({ acc, onBack, onEdit, onTransfer, onAdd, on
 
   const isCert = acc.type === 'certificate';
   const summary = isCert ? certSummary(acc, state.transactions, state.transfers, today) : null;
+  // sorted list (redeemed ones last) and the active ones for the charts
+  const sortedRows = isCert ? sortCertRows(summary.rows.filter((r) => !r.cert.closed), sortKey, sortDir).concat(summary.rows.filter((r) => r.cert.closed)) : [];
+  const chartRows = sortedRows.filter((r) => !r.cert.closed);
+  const pickSort = (k) => {
+    if (k === sortKey) return;
+    setSortKey(k);
+    setSortDir(k === 'value' ? 'desc' : 'asc');
+  };
   const stat = (key, value) => (
     <div className="stat"><div>{t(key)}</div><div dir="ltr">{value}</div></div>
   );
@@ -100,15 +112,37 @@ export default function AccountPage({ acc, onBack, onEdit, onTransfer, onAdd, on
                 <div className="stat"><div>{t('cert.next30')}</div><div dir="ltr">{fmt(summary.next30)}</div></div>
                 <div className="stat"><div>{t('cert.earned')}</div><div dir="ltr">{fmt(summary.earned)}</div></div>
               </div>
+              <div className="muted small bold">{t('cert.sortBy')}</div>
+              <div className="chips" role="group" aria-label={t('cert.sortBy')}>
+                {['maturity', 'opening', 'value'].map((k) => (
+                  <button key={k} className={'chip dark' + (sortKey === k ? ' on' : '')} onClick={() => pickSort(k)}>{t('cert.sort.' + k)}</button>
+                ))}
+                <button className="chip" onClick={() => setSortDir(sortDir === 'asc' ? 'desc' : 'asc')}>{t(sortDir === 'asc' ? 'cert.dirAsc' : 'cert.dirDesc')}</button>
+              </div>
+              <div className="seg" role="group">
+                {['timeline', 'values', 'ladder', 'none'].map((k) => (
+                  <button key={k} className={view === k ? 'on' : ''} onClick={() => setView(k)}>{t('cert.view.' + k)}</button>
+                ))}
+              </div>
+              {view !== 'none' && (
+                chartRows.length === 0 ? <div className="empty">{t('cert.chartEmpty')}</div> : (
+                  <>
+                    <div className="muted small">{t('cert.' + (view === 'timeline' ? 'timelineHint' : view === 'values' ? 'valuesHint' : 'ladderHint'))}</div>
+                    {view === 'timeline' && <CertTimeline rows={chartRows} today={today} onOpen={onOpenCert} />}
+                    {view === 'values' && <CertValues rows={chartRows} onOpen={onOpenCert} />}
+                    {view === 'ladder' && <CertLadder rows={chartRows} today={today} />}
+                  </>
+                )
+              )}
               <div className="row between">
                 <span className="muted small">{selecting ? t('cert.selected', { n: picked.length }) : ''}</span>
                 <span className="row" style={{ gap: 6 }}>
-                  {selecting && <button className="btn small secondary" onClick={() => setPicked(picked.length === summary.rows.length ? [] : summary.rows.map((r) => r.cert.id))}>{t('cert.selectAll')}</button>}
+                  {selecting && <button className="btn small secondary" onClick={() => setPicked(picked.length === sortedRows.length ? [] : sortedRows.map((r) => r.cert.id))}>{t('cert.selectAll')}</button>}
                   <button className="btn small secondary" onClick={() => { setSelecting(!selecting); setPicked([]); }}>{selecting ? t('cert.selectDone') : t('cert.select')}</button>
                 </span>
               </div>
               <div className="list">
-                {summary.rows.map((r) => {
+                {sortedRows.map((r) => {
                   const on = picked.includes(r.cert.id);
                   return (
                     <button key={r.cert.id} className="item" style={{ opacity: r.cert.closed ? 0.55 : 1 }} onClick={() => (selecting ? setPicked(on ? picked.filter((x) => x !== r.cert.id) : [...picked, r.cert.id]) : onOpenCert(r.cert))}>
