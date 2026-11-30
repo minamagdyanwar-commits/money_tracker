@@ -965,3 +965,90 @@ export function applyCertTable(data, accountId, { edits = [], creates = [] }, to
   }
   return { data: out, updated, added };
 }
+
+// ---- analytics: overview and item-by-item breakdown ----------------------------
+
+// Income, expenses, net and savings rate over a list of months, with monthly averages.
+export function periodTotals(txs, months) {
+  const set = new Set(months);
+  let income = 0;
+  let expense = 0;
+  for (const t of txs) {
+    if (!set.has(monthOf(t.date))) continue;
+    if (t.type === 'income') income += t.amount;
+    else expense += t.amount;
+  }
+  const n = months.length || 1;
+  return { income, expense, net: income - expense, savingsRate: savingsRate(income, expense), avgIncome: income / n, avgExpense: expense / n };
+}
+
+// The same number of months right before `months` (to compare a period with the one before it).
+export function previousMonths(months) {
+  if (!months.length) return [];
+  return monthRange(addMonths(months[0], -months.length), addMonths(months[0], -1));
+}
+
+// Every item (category) of one type over `months`: total, share, entries, monthly average, biggest single entry,
+// the monthly amounts, and the change against `prevMonths`. Sorted by total, biggest first.
+export function itemBreakdown(txs, months, type, prevMonths = []) {
+  const idx = new Map(months.map((m, i) => [m, i]));
+  const prevSet = new Set(prevMonths);
+  const rows = new Map();
+  const prev = new Map();
+  let total = 0;
+  for (const t of txs) {
+    if (t.type !== type) continue;
+    const m = monthOf(t.date);
+    if (idx.has(m)) {
+      let r = rows.get(t.categoryId);
+      if (!r) {
+        r = { categoryId: t.categoryId, total: 0, count: 0, max: 0, monthly: months.map(() => 0) };
+        rows.set(t.categoryId, r);
+      }
+      r.total += t.amount;
+      r.count += 1;
+      r.max = Math.max(r.max, t.amount);
+      r.monthly[idx.get(m)] += t.amount;
+      total += t.amount;
+    } else if (prevSet.has(m)) {
+      prev.set(t.categoryId, (prev.get(t.categoryId) || 0) + t.amount);
+    }
+  }
+  const n = months.length || 1;
+  const list = [...rows.values()]
+    .map((r) => ({ ...r, share: total ? r.total / total : 0, avgPerMonth: r.total / n, prevTotal: prev.get(r.categoryId) || 0, change: pctChange(r.total, prev.get(r.categoryId) || 0) }))
+    .sort((a, b) => b.total - a.total);
+  return { rows: list, total };
+}
+
+// What exactly the money in one item went to: entries grouped by their note (case and spacing ignored).
+export function noteBreakdown(txs, months, type, categoryId) {
+  const set = new Set(months);
+  const groups = new Map();
+  let total = 0;
+  for (const t of txs) {
+    if (t.type !== type || t.categoryId !== categoryId || !set.has(monthOf(t.date))) continue;
+    const label = (t.note || '').trim();
+    const key = label.toLowerCase();
+    const g = groups.get(key) || { note: label, total: 0, count: 0 };
+    g.total += t.amount;
+    g.count += 1;
+    groups.set(key, g);
+    total += t.amount;
+  }
+  return [...groups.values()].map((g) => ({ ...g, share: total ? g.total / total : 0 })).sort((a, b) => b.total - a.total);
+}
+
+export function largestEntries(txs, months, type, categoryId, n = 5) {
+  const set = new Set(months);
+  return txs
+    .filter((t) => t.type === type && t.categoryId === categoryId && set.has(monthOf(t.date)))
+    .sort((a, b) => b.amount - a.amount || b.date.localeCompare(a.date))
+    .slice(0, n);
+}
+
+// Sort breakdown rows by 'total' | 'count' | 'avg' | 'change' (biggest first).
+export function sortItems(rows, key) {
+  const val = { total: (r) => r.total, count: (r) => r.count, avg: (r) => r.avgPerMonth, change: (r) => (r.change === null ? -Infinity : r.change) }[key] || ((r) => r.total);
+  return [...rows].sort((a, b) => val(b) - val(a) || b.total - a.total);
+}

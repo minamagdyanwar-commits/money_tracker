@@ -15,7 +15,8 @@ Personal expense and income tracker. Installable web app (PWA) that works offlin
 - Recurring payments (installments, bills) with a 12-month paid / unpaid grid; marking a month paid creates the matching expense automatically
 - Home dashboard: net with month-over-month comparison, savings rate, daily average and month-end forecast, quick add (frequent categories, repeat last entry), per-category monthly budgets, 6-month trend, unpaid payments with one-tap Pay, entries grouped by day with filter and search, backup reminder
 - Arabic (RTL) and English UI, light / dark / auto theme (Settings → General)
-- Analytics: variation of any category or income source over 3 / 6 / this year / custom range, repeatability (Regular / Irregular / Occasional), income vs expenses bars
+- Analytics: overview (net, savings rate, averages, quick insights, income vs expenses, top items) plus every expense item and every income item ranked by amount, share, entries, monthly average and change against the period before; tap an item for its monthly chart, what exactly the money went to (by note) and its biggest entries
+- Analytics (earlier): variation of any category or income source over 3 / 6 / this year / custom range, repeatability (Regular / Irregular / Occasional), income vs expenses bars
 - Backup and restore (JSON), CSV export
 
 ## Deploy to GitHub Pages
