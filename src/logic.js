@@ -742,6 +742,13 @@ export function parseCertLines(text, today) {
 
 // ---- reading cells (typed or pasted) for the certificates table ----------------
 
+// A rate typed with a decimal comma ("18,5") means 18.5; with both ("1,234.5") the comma is a thousands separator.
+export function parseRateText(text) {
+  const w = westernDigits(String(text ?? '')).replace(/[%\s]/g, '');
+  const n = w.includes('.') ? parseFloat(w.replace(/,/g, '')) : parseFloat(w.replace(',', '.'));
+  return Number.isFinite(n) ? n : NaN;
+}
+
 export function parseNumberText(text) {
   const n = parseFloat(westernDigits(String(text ?? '')).replace(/[,\s%]/g, ''));
   return Number.isFinite(n) ? n : NaN;
@@ -765,7 +772,7 @@ export function parseCertCell(col, text) {
   const raw = String(text ?? '').trim();
   if (!raw) return '';
   if (col === 'value' || col === 'rate') {
-    const n = parseNumberText(raw);
+    const n = col === 'rate' ? parseRateText(raw) : parseNumberText(raw);
     return n > 0 ? String(n) : null;
   }
   if (col === 'basis') return parseBasis(raw);
@@ -874,4 +881,31 @@ export function fmtCompact(n) {
   if (v >= 1e4) return `${Math.round(n / 1e3)}k`;
   if (v >= 1e3) return `${(n / 1e3).toFixed(1).replace(/\.0$/, '')}k`;
   return String(Math.round(n));
+}
+
+// Why a certificates account's balance can differ from the total value of its certificates.
+// The balance is the account's ledger; a certificate's value only counts its opening amount and the entries and
+// transfers tied to it (purchase, reinvested interest, redemption). Anything else on the account is "not tied".
+export function certReconcile(acc, txs, transfers, today) {
+  const certs = acc.certs || [];
+  const ids = new Set(certs.map((c) => c.id));
+  const ledger = accountBalance(acc, txs, transfers, today);
+  const certTotal = certs.reduce((a, c) => a + certBalance(acc, c, txs, transfers, today), 0);
+  const openingGap = (acc.openingBalance || 0) - certs.reduce((a, c) => a + (c.openingAmount || 0), 0);
+  let untiedEntries = 0;
+  let untiedTransfers = 0;
+  let untiedCount = 0;
+  for (const t of txs) {
+    if (t.accountId !== acc.id || t.date > today || ids.has(t.certId)) continue;
+    untiedEntries += t.type === 'income' ? t.amount : -t.amount;
+    untiedCount += 1;
+  }
+  for (const tr of transfers) {
+    if (tr.date > today || ids.has(tr.certId)) continue;
+    if (tr.toId === acc.id) untiedTransfers += tr.amount;
+    else if (tr.fromId === acc.id) untiedTransfers -= tr.amount;
+    else continue;
+    untiedCount += 1;
+  }
+  return { ledger, certTotal, diff: ledger - certTotal, openingGap, untiedEntries, untiedTransfers, untiedCount };
 }

@@ -208,3 +208,5 @@ input, select, textarea { font-family: inherit; font-size: 16px; color: var(--in
 .vals-row { display: flex; flex-direction: column; gap: 4px; background: none; border: 0; padding: 0; color: var(--ink); text-align: start; width: 100%; font: inherit; cursor: pointer; }
 .vals-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 60%; }
 .vals-row .meter { height: 10px; }
+.card.recon { background: var(--warn-soft); color: var(--warn-ink); border: 1px solid var(--meter-warn); gap: 6px; }
+.card.recon .muted { color: var(--warn-ink); opacity: .8; }
