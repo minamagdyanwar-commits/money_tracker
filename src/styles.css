@@ -212,3 +212,12 @@ input, select, textarea { font-family: inherit; font-size: 16px; color: var(--in
 .card.recon .muted { color: var(--warn-ink); opacity: .8; }
 .bulk-table input.chg, .bulk-table select.chg { border-color: var(--accent); background: var(--accent-soft); font-weight: 700; }
 .bulk-table td select { min-width: 118px; }
+.ranks { gap: 14px; }
+.rank-row { display: flex; flex-direction: column; gap: 6px; background: none; border: 0; padding: 0; color: var(--ink); text-align: start; width: 100%; font: inherit; cursor: pointer; }
+.rank-n { width: 18px; flex: none; }
+.rank-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rank-row .meter { height: 8px; }
+.note-row { display: flex; flex-direction: column; gap: 4px; font-size: 14px; }
+.note-row .meter, .note-row .meter i { height: 6px; }
+.big-num small { font-size: 14px; font-weight: 500; }
+.stat .tag { display: inline-block; margin-top: 4px; }

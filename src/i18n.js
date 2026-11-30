@@ -35,6 +35,17 @@ export const DEFAULT_CATEGORY_NAMES = {
 export const DEFAULT_ACCOUNT_NAMES = { 'acc-main': ['Main account', 'الحساب الرئيسي'] };
 
 const ar = {
+
+  'stats.12': '12 شهر', 'stats.all': 'الكل',
+  'an.tab.overview': 'نظرة عامة', 'an.tab.expense': 'المصروفات', 'an.tab.income': 'الدخل',
+  'an.net': 'صافي الفترة', 'an.vsPrev': 'مقارنة بنفس المدة اللي قبلها', 'an.avgMonth': 'متوسط شهري', 'an.savings': 'نسبة الادخار', 'an.insights': 'ملاحظات سريعة', 'an.noData': 'مفيش عمليات في الفترة دي.',
+  'an.biggestExpense': 'أكبر بند مصروف: {name} · {pct}% من المصروفات', 'an.biggestIncome': 'أكبر مصدر دخل: {name} · {pct}% من الدخل', 'an.top3': 'أكبر 3 بنود بياخدوا {pct}% من {what}',
+  'an.top3Expense': 'صرفك', 'an.top3Income': 'دخلك', 'an.fastest': 'أسرع بند مصروف زيادة: {name} (+{pct}%)', 'an.fastestIncome': 'أسرع مصدر دخل زيادة: {name} (+{pct}%)',
+  'an.topExpenses': 'أكتر بنود بتصرف فيها', 'an.topIncome': 'أكتر بنود بتجيب دخل', 'an.seeAll': 'كل البنود', 'an.items': '{n} بند', 'an.entries': '{n} عملية', 'an.entry': 'عملية واحدة', 'an.perMonth': '{amt} في الشهر',
+  'an.vsPrevShort': '{pct}% عن الفترة اللي قبلها', 'an.new': 'جديد', 'an.sort': 'ترتيب', 'an.sort.total': 'المبلغ', 'an.sort.count': 'عدد العمليات', 'an.sort.avg': 'المتوسط', 'an.sort.change': 'التغيّر',
+  'an.share': '{pct}% من الإجمالي', 'an.total': 'الإجمالي', 'an.avg': 'متوسط شهري', 'an.count': 'عدد العمليات', 'an.highest': 'أكبر عملية', 'an.changeLabel': 'التغيّر', 'an.shareLabel': 'النسبة من الإجمالي',
+  'an.where': 'اتصرف في إيه بالظبط', 'an.whereIncome': 'جاي منين بالظبط', 'an.noNote': '(من غير ملاحظة)', 'an.noteHint': 'اكتب ملاحظة في العمليات (مثلًا "غدا" أو "بنزين") عشان تتجمّع هنا.',
+  'an.largest': 'أكبر العمليات', 'an.monthly': 'الشهور', 'an.itemsEmpty': 'مفيش بنود في الفترة دي.', 'an.allExpenseItems': 'كل بنود المصروفات', 'an.allIncomeItems': 'كل بنود الدخل', 'an.itemShare': 'من إجمالي الفترة',
   'nav.accounts': 'الحسابات',
   'acc.type.certificate': 'حساب شهادات',
   'acc.in': 'داخل', 'acc.out': 'خارج', 'acc.back': 'رجوع', 'acc.addEntry': '+ عملية', 'acc.period': 'الفترة',
@@ -198,6 +209,17 @@ const ar = {
 };
 
 const en = {
+
+  'stats.12': '12 months', 'stats.all': 'All time',
+  'an.tab.overview': 'Overview', 'an.tab.expense': 'Expenses', 'an.tab.income': 'Income',
+  'an.net': 'Net for the period', 'an.vsPrev': 'vs the same length before', 'an.avgMonth': 'Monthly average', 'an.savings': 'Savings rate', 'an.insights': 'Quick insights', 'an.noData': 'No entries in this period.',
+  'an.biggestExpense': 'Biggest expense item: {name} · {pct}% of expenses', 'an.biggestIncome': 'Biggest income source: {name} · {pct}% of income', 'an.top3': 'The top 3 items take {pct}% of {what}',
+  'an.top3Expense': 'your spending', 'an.top3Income': 'your income', 'an.fastest': 'Fastest growing expense: {name} (+{pct}%)', 'an.fastestIncome': 'Fastest growing income: {name} (+{pct}%)',
+  'an.topExpenses': 'Where you spend the most', 'an.topIncome': 'What brings in the most income', 'an.seeAll': 'All items', 'an.items': '{n} items', 'an.entries': '{n} entries', 'an.entry': '1 entry', 'an.perMonth': '{amt} a month',
+  'an.vsPrevShort': '{pct}% vs the period before', 'an.new': 'new', 'an.sort': 'Sort', 'an.sort.total': 'Amount', 'an.sort.count': 'Entries', 'an.sort.avg': 'Average', 'an.sort.change': 'Change',
+  'an.share': '{pct}% of total', 'an.total': 'Total', 'an.avg': 'Monthly average', 'an.count': 'Entries', 'an.highest': 'Biggest entry', 'an.changeLabel': 'Change', 'an.shareLabel': 'Share of total',
+  'an.where': 'Where exactly it went', 'an.whereIncome': 'Where exactly it came from', 'an.noNote': '(no note)', 'an.noteHint': 'Add a note to your entries (e.g. "lunch" or "petrol") and they are grouped here.',
+  'an.largest': 'Biggest entries', 'an.monthly': 'Months', 'an.itemsEmpty': 'No items in this period.', 'an.allExpenseItems': 'All expense items', 'an.allIncomeItems': 'All income items', 'an.itemShare': 'of the period total',
   'nav.accounts': 'Accounts',
   'acc.type.certificate': 'Certificates account',
   'acc.in': 'In', 'acc.out': 'Out', 'acc.back': 'Back', 'acc.addEntry': '+ Entry', 'acc.period': 'Period',

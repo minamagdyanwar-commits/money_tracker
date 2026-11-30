@@ -630,3 +630,45 @@ test('applyCertTable can change where each certificate pays its interest', () =>
   const byPayout = (id) => acc.transactions.filter((t) => t.accountId === id).length;
   assert.ok(byPayout('cash') >= 1);
 });
+
+const tx2 = (date, type, amount, categoryId, note = '') => ({ id: date + amount + categoryId + note, date, type, amount, categoryId, note });
+
+test('periodTotals and previousMonths', () => {
+  const txs = [tx2('2026-10-01', 'income', 1000, 'i1'), tx2('2026-10-02', 'expense', 300, 'a'), tx2('2026-11-02', 'expense', 100, 'a'), tx2('2026-09-02', 'expense', 999, 'a')];
+  const p = L.periodTotals(txs, ['2026-10', '2026-11']);
+  assert.deepEqual([p.income, p.expense, p.net, p.savingsRate, p.avgExpense], [1000, 400, 600, 60, 200]);
+  assert.deepEqual(L.previousMonths(['2026-10', '2026-11']), ['2026-08', '2026-09']);
+  assert.deepEqual(L.previousMonths([]), []);
+});
+
+test('itemBreakdown ranks items with share, average, count, biggest entry and change vs the previous period', () => {
+  const txs = [
+    tx2('2026-10-01', 'expense', 600, 'food'), tx2('2026-11-01', 'expense', 400, 'food'),
+    tx2('2026-11-05', 'expense', 100, 'fun'), tx2('2026-10-06', 'expense', 100, 'fun'),
+    tx2('2026-09-01', 'expense', 500, 'food'), tx2('2026-09-02', 'expense', 50, 'fun'),
+    tx2('2026-10-07', 'income', 5000, 'salary'),
+  ];
+  const months = ['2026-10', '2026-11'];
+  const b = L.itemBreakdown(txs, months, 'expense', L.previousMonths(months));
+  assert.equal(b.total, 1200);
+  assert.deepEqual(b.rows.map((r) => r.categoryId), ['food', 'fun']);
+  const food = b.rows[0];
+  assert.deepEqual([food.total, food.count, food.max, food.avgPerMonth, food.share, food.monthly], [1000, 2, 600, 500, 1000 / 1200, [600, 400]]);
+  assert.equal(food.prevTotal, 500);
+  assert.equal(food.change, 100);
+  assert.equal(b.rows[1].change, 300); // 200 now vs 50 before
+  assert.equal(L.itemBreakdown(txs, months, 'income').rows[0].categoryId, 'salary');
+  assert.equal(L.itemBreakdown(txs, months, 'income', []).rows[0].change, null); // nothing to compare with
+});
+
+test('noteBreakdown groups by note ignoring case and spacing; largestEntries; sortItems', () => {
+  const txs = [tx2('2026-10-01', 'expense', 50, 'food', 'Lunch'), tx2('2026-10-02', 'expense', 70, 'food', ' lunch '), tx2('2026-10-03', 'expense', 40, 'food', 'coffee'), tx2('2026-10-04', 'expense', 10, 'food', ''), tx2('2026-10-05', 'expense', 999, 'other', 'x')];
+  const n = L.noteBreakdown(txs, ['2026-10'], 'expense', 'food');
+  assert.deepEqual(n.map((x) => [x.note, x.total, x.count]), [['Lunch', 120, 2], ['coffee', 40, 1], ['', 10, 1]]);
+  assert.ok(Math.abs(n[0].share - 120 / 170) < 1e-9);
+  assert.deepEqual(L.largestEntries(txs, ['2026-10'], 'expense', 'food', 2).map((t) => t.amount), [70, 50]);
+  const rows = [{ categoryId: 'a', total: 100, count: 5, avgPerMonth: 20, change: 10 }, { categoryId: 'b', total: 300, count: 1, avgPerMonth: 60, change: null }, { categoryId: 'c', total: 200, count: 9, avgPerMonth: 40, change: 80 }];
+  assert.deepEqual(L.sortItems(rows, 'total').map((r) => r.categoryId), ['b', 'c', 'a']);
+  assert.deepEqual(L.sortItems(rows, 'count').map((r) => r.categoryId), ['c', 'a', 'b']);
+  assert.deepEqual(L.sortItems(rows, 'change').map((r) => r.categoryId), ['c', 'a', 'b']);
+});
