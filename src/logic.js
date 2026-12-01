@@ -178,7 +178,7 @@ export function groupByDate(txs) {
 
 // Most used categories over the last `days` days, for one-tap quick add.
 export function frequentCategories(txs, type, today, days = 90, n = 4) {
-  const since = isoDate(new Date(new Date(today + 'T00:00:00').getTime() - days * 86400000));
+  const since = addDays(today, -days);
   const count = new Map();
   for (const t of txs) {
     if (t.type !== type || t.date < since) continue;
@@ -220,7 +220,7 @@ export function budgetStatus(categories, txs, month) {
 // Whole days since the last backup, or null when never backed up.
 export function daysSince(date, today) {
   if (!date) return null;
-  return Math.floor((new Date(today + 'T00:00:00') - new Date(date + 'T00:00:00')) / 86400000);
+  return diffDays(date, today);
 }
 
 // ---- backup / export ----------------------------------------------------
@@ -316,10 +316,19 @@ export const firstActiveAccount = (accounts) => (accounts.find((a) => !a.archive
 
 // ---- account ledger (history of one account) ------------------------------
 
+// Calendar day math is done in UTC on the y-m-d parts. A local day is not always 24 hours long (daylight saving
+// makes some 23 or 25), so adding 24 hours to a local midnight can land on the same date and loop forever.
 const dayMs = 86400000;
-export const parseDay = (d) => new Date(d + 'T00:00:00');
-export const addDays = (date, n) => isoDate(new Date(parseDay(date).getTime() + n * dayMs));
-export const diffDays = (a, b) => Math.round((parseDay(b) - parseDay(a)) / dayMs);
+const dayNum = (date) => {
+  const [y, m, d] = date.split('-').map(Number);
+  return Math.round(Date.UTC(y, m - 1, d) / dayMs);
+};
+export const addDays = (date, n) => {
+  const [y, m, d] = date.split('-').map(Number);
+  const t = new Date(Date.UTC(y, m - 1, d + n));
+  return `${t.getUTCFullYear()}-${pad2(t.getUTCMonth() + 1)}-${pad2(t.getUTCDate())}`;
+};
+export const diffDays = (a, b) => dayNum(b) - dayNum(a);
 
 // Every entry and transfer that touched the account between `from` and `to` (inclusive, '' = open ended),
 // oldest first, each with the account balance right after it. `opening` is the balance before `from`.
@@ -351,11 +360,13 @@ export function balanceSeries(ledger, from, to) {
   const points = [];
   let i = 0;
   let balance = ledger.opening;
-  for (let d = from; ; d = addDays(d, step)) {
+  for (let d = from, guard = 0; guard < 1000; guard++) {
     const end = d > to ? to : d;
     while (i < ledger.rows.length && ledger.rows[i].date <= end) balance = ledger.rows[i++].balanceAfter;
     points.push({ date: end, value: balance });
-    if (end >= to) break;
+    const next = addDays(d, step);
+    if (end >= to || !(next > d)) break; // done, or the date failed to advance: never loop forever
+    d = next;
   }
   return points;
 }

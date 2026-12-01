@@ -672,3 +672,37 @@ test('noteBreakdown groups by note ignoring case and spacing; largestEntries; so
   assert.deepEqual(L.sortItems(rows, 'count').map((r) => r.categoryId), ['c', 'a', 'b']);
   assert.deepEqual(L.sortItems(rows, 'change').map((r) => r.categoryId), ['c', 'a', 'b']);
 });
+
+// Daylight saving: a local day can be 23 or 25 hours long. Date math must still move exactly one calendar day
+// (it used to add 24 hours to local midnight, which stayed on the same date on the 25 hour day and froze the account page).
+test('date math is exact in time zones with daylight saving', async () => {
+  const { execFileSync } = await import('node:child_process');
+  const code = `
+    import * as L from ${JSON.stringify(new URL('../src/logic.js', import.meta.url).href)};
+    const out = {};
+    // every day of a year, one step at a time: must advance by exactly one day each time
+    let d = '2026-01-01', bad = 0;
+    for (let i = 0; i < 365; i++) { const n = L.addDays(d, 1); if (L.diffDays(d, n) !== 1) bad++; d = n; }
+    out.bad = bad; out.end = d;
+    out.fallBack = L.addDays('2026-10-29', 1) + ' ' + L.addDays('2026-11-01', 1) + ' ' + L.addDays('2026-03-08', 1);
+    out.diff = L.diffDays('2026-10-01', '2026-12-01');
+    out.back = L.addDays('2026-11-02', -1);
+    out.since = L.daysSince('2026-10-01', '2026-12-01');
+    // the account chart: daily points across the whole autumn change must reach the end date
+    const acc = { id: 'a', openingBalance: 10 };
+    const led = L.accountLedger(acc, [], [], '2026-10-01', '2026-12-01');
+    const s = L.balanceSeries(led, '2026-10-01', '2026-12-01');
+    out.points = s.length; out.first = s[0].date; out.last = s[s.length - 1].date;
+    console.log(JSON.stringify(out));
+  `;
+  for (const tz of ['Africa/Cairo', 'America/New_York', 'Europe/London', 'Australia/Sydney', 'UTC']) {
+    const out = JSON.parse(execFileSync(process.execPath, ['--input-type=module', '-e', code], { env: { ...process.env, TZ: tz } }).toString());
+    assert.equal(out.bad, 0, `${tz}: a day step did not advance exactly one day`);
+    assert.equal(out.end, '2027-01-01', tz);
+    assert.equal(out.diff, 61, tz);
+    assert.equal(out.since, 61, tz);
+    assert.equal(out.back, '2026-11-01', tz);
+    assert.equal(out.fallBack, '2026-10-30 2026-11-02 2026-03-09', tz);
+    assert.deepEqual([out.points, out.first, out.last], [62, '2026-10-01', '2026-12-01'], tz);
+  }
+});
