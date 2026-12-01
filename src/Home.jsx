@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useApp } from './store.jsx';
 import {
-  BUCKET_ORDER, accountSummary, addMonths, budgetStatus, categoryShares, creditStatus, currentMonth, daysSince, dueBucket, fmt, frequentCategories,
+  BUCKET_ORDER, accountSummary, addDays, addMonths, budgetStatus, categoryShares, creditStatus, currentMonth, daysSince, dueBucket, fmt, frequentCategories,
   groupByDate, isoDate, lastEntry, monthOf, monthRange, monthlySeries, pctChange, savingsRate, spendPace, totals, unpaidForMonth,
 } from './logic.js';
 import { BarChart, Donut, Icon, MonthNav } from './ui.jsx';
@@ -95,7 +95,7 @@ export default function Home({ go }) {
     groups.push(g);
     count += g.items.length;
   }
-  const yesterday = isoDate(new Date(Date.now() - 86400000));
+  const yesterday = addDays(today, -1);
   const dayTitle = (d) => (d === today ? t('home.today') : d === yesterday ? t('home.yesterday') : dayLabel(d));
 
   const backupAge = daysSince(state.settings.lastBackup, today);
