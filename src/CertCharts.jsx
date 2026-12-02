@@ -1,5 +1,6 @@
-import { useApp } from './store.jsx';
-import { certTimeline, fmt, fmtCompact, maturityLadder } from './logic.js';
+import { useState } from 'react';
+import { PALETTE, useApp } from './store.jsx';
+import { certTimeline, fmt, fmtCompact, interestSchedule, maturityLadder } from './logic.js';
 import { certRateLine } from './AccountBits.jsx';
 
 const labelEvery = (ticks, max) => {
@@ -68,6 +69,7 @@ export function CertValues({ rows, onOpen }) {
             <span>{certRateLine(t, r.cert)}</span>
             <span>{t('cert.share', { pct: Math.round((r.balance / total) * 100) })}</span>
           </div>
+          {r.yearly > 0 && <div className="small bold">{t('cert.monthlyEq', { amt: fmt(r.yearly / 12) + ' ' + cur })}</div>}
         </button>
       ))}
     </div>
@@ -100,5 +102,103 @@ export function CertLadder({ rows, today }) {
       })}
       <line x1="8" x2={W - 8} y1="120" y2="120" style={{ stroke: 'var(--line)' }} />
     </svg>
+  );
+}
+
+// Interest you will receive each month: stacked bars coloured by certificate, a list of the months with the
+// payouts behind each, totals per certificate and the headline numbers.
+export function CertInterest({ rows, today, accId, onOpen }) {
+  const { t, state, monthShort, monthLabel, dayLabel, accName } = useApp();
+  const cur = state.settings.currency;
+  const [months, setMonths] = useState(12);
+  const [openKey, setOpenKey] = useState(null);
+  const colorOf = new Map(rows.map((r, i) => [r.cert.id, PALETTE[i % PALETTE.length]]));
+  const nameOf = new Map(rows.map((r) => [r.cert.id, r.cert.name]));
+  const sch = interestSchedule(rows.map((r) => ({ ...r, accId })), today, months);
+  const W = 330;
+  const slot = (W - 16) / sch.months.length;
+  const w = Math.min(26, slot * 0.72);
+  const max = Math.max(...sch.months.map((m) => m.total), 1);
+  const every = Math.ceil(sch.months.length / 9);
+  const label = (m) => `${monthShort(m.key)}${m.key.endsWith('-01') ? ' ' + m.key.slice(2, 4) : ''}`;
+  const perCert = [...sch.perCert.entries()].sort((a, b) => b[1] - a[1]);
+  const shown = openKey ?? sch.months.find((m) => m.total > 0)?.key ?? null;
+
+  if (sch.total === 0) return <div className="empty">{t('cert.intNone')}</div>;
+
+  return (
+    <div className="int">
+      <div className="chips" role="group" aria-label={t('cert.int.range')}>
+        {[6, 12, 24].map((n) => <button key={n} className={'chip dark' + (months === n ? ' on' : '')} onClick={() => { setMonths(n); setOpenKey(null); }}>{t('cert.int.m' + n)}</button>)}
+      </div>
+      <div className="stats four">
+        <div className="stat"><div>{t('cert.intTotal')}</div><div dir="ltr">{fmt(sch.total)}</div></div>
+        <div className="stat"><div>{t('cert.intAvg')}</div><div dir="ltr">{fmt(sch.average)}</div></div>
+        <div className="stat"><div>{t('cert.intBest')}</div><div dir="ltr">{sch.best ? fmt(sch.best.total) : '—'}</div>{sch.best && <span className="small muted stat-sub">{monthLabel(sch.best.key)}</span>}</div>
+        <div className="stat"><div>{t('cert.intNext')}</div><div dir="ltr">{sch.next ? fmt(sch.next.amount) : '—'}</div>{sch.next && <span className="small muted stat-sub">{dayLabel(sch.next.date)} · {nameOf.get(sch.next.certId)}</span>}</div>
+      </div>
+      <div className="muted small">{t('cert.intHint')}</div>
+      <svg viewBox={`0 0 ${W} 170`} width="100%" role="img" aria-label={t('cert.view.interest')} style={{ direction: 'ltr' }}>
+        {sch.months.map((m, i) => {
+          const cx = 8 + slot * i + slot / 2;
+          let y = 140;
+          const sel = m.key === shown;
+          return (
+            <g key={m.key} onClick={() => setOpenKey(m.key)} style={{ cursor: 'pointer' }}>
+              <rect x={cx - slot / 2} y="10" width={slot} height="150" fill="transparent" />
+              {sel && <rect x={cx - slot / 2 + 1} y="10" width={slot - 2} height="150" rx="5" style={{ fill: 'var(--accent-soft)' }} />}
+              {m.items.map((it, j) => {
+                const h = (it.amount / max) * 112;
+                y -= h;
+                return <rect key={it.certId + it.date + j} x={cx - w / 2} y={y} width={w} height={Math.max(h, 1)} rx="2" style={{ fill: colorOf.get(it.certId) }} />;
+              })}
+              {m.total > 0 && <text x={cx} y={134 - (m.total / max) * 112} fontSize="8.5" textAnchor="middle" style={{ fill: 'var(--ink)' }}>{fmtCompact(m.total)}</text>}
+              {i % every === 0 && <text x={cx} y="158" fontSize="9" textAnchor="middle" style={{ fill: 'var(--muted)' }}>{label(m)}</text>}
+            </g>
+          );
+        })}
+        <line x1="6" x2={W - 6} y1="141" y2="141" style={{ stroke: 'var(--line)' }} />
+      </svg>
+
+      <div className="list">
+        {sch.months.map((m) => (
+          <div key={m.key}>
+            <button className={'item int-month' + (m.key === shown ? ' open' : '')} onClick={() => setOpenKey(m.key === shown ? '' : m.key)} aria-expanded={m.key === shown} style={{ opacity: m.total ? 1 : 0.5 }}>
+              <span className="grow">
+                <div className="bold">{monthLabel(m.key)}</div>
+                <div className="muted small">{m.items.length ? t('cert.intPayouts', { n: m.items.length }) : '—'}</div>
+              </span>
+              <b dir="ltr">{m.total ? fmt(m.total) + ' ' + cur : '—'}</b>
+            </button>
+            {m.key === shown && m.items.length > 0 && (
+              <div className="int-detail">
+                {m.items.map((it, i) => (
+                  <button key={it.certId + it.date + i} className="int-line" onClick={() => onOpen(rows.find((r) => r.cert.id === it.certId).cert)}>
+                    <span className="dot" style={{ background: colorOf.get(it.certId), width: 10, height: 10 }} />
+                    <span className="grow">
+                      <div>{nameOf.get(it.certId)}</div>
+                      <div className="muted small">{dayLabel(it.date)} · {it.toId ? t('cert.intTo', { name: accName(it.toId) }) : t('cert.intCompound')}</div>
+                    </span>
+                    <b dir="ltr">{fmt(it.amount)}</b>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        ))}
+      </div>
+
+      <div className="card inner">
+        <h3>{t('cert.intByCert')}</h3>
+        {perCert.map(([id, amount]) => (
+          <button key={id} className="int-line" onClick={() => onOpen(rows.find((r) => r.cert.id === id).cert)}>
+            <span className="dot" style={{ background: colorOf.get(id), width: 10, height: 10 }} />
+            <span className="grow">{nameOf.get(id)}</span>
+            <b dir="ltr">{fmt(amount)} {cur}</b>
+            <span className="muted small" dir="ltr">{Math.round((amount / sch.total) * 100)}%</span>
+          </button>
+        ))}
+      </div>
+    </div>
   );
 }

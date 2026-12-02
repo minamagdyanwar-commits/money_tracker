@@ -101,6 +101,13 @@ const ar = {
   'cert.changesSummary': '{u} شهادة اتعدّلت · {a} جديدة · الإجمالي {total} (كان {before}) · فايدة سنوية ≈ {yearly}', 'cert.tableUpdated': 'اتعدّلت {u} شهادة، واتضافت {a}',
 
   'cert.payToShort': 'الفايدة تنزل في', 'cert.allPayTo': 'نفس حساب الفايدة لكل الصفوف',
+
+  'cert.view.interest': 'الفوايد', 'cert.sort.interest': 'الفايدة', 'cert.monthlyEq': 'تقريبًا {amt} فايدة في الشهر',
+  'cert.int.range': 'الشهور الجاية', 'cert.int.m6': '6 شهور', 'cert.int.m12': '12 شهر', 'cert.int.m24': '24 شهر',
+  'cert.intTotal': 'إجمالي الفوايد المتوقعة', 'cert.intAvg': 'متوسط الشهر', 'cert.intNext': 'أقرب فايدة', 'cert.intBest': 'أعلى شهر',
+  'cert.intHint': 'كل عمود هو الفوايد اللي هتنزل لك في الشهر ده، ملوّن بحسب كل شهادة. الأرقام تقدير على قيمة الشهادات دلوقتي (والشهادات اللي فايدتها بتتراكم في نفسها بتتحسب بالتراكم). اضغط على شهر تشوف تفاصيله.',
+  'cert.intByCert': 'حسب الشهادة', 'cert.intNone': 'مفيش فوايد متوقعة في الفترة دي.', 'cert.intPayouts': '{n} دفعة', 'cert.intTo': 'تنزل في {name}', 'cert.intCompound': 'بتتراكم في الشهادة', 'cert.intMonthTotal': 'إجمالي {month}',
+  'home.certInterest': 'فوايد الشهادات الجاية', 'home.certInterestThis': 'باقي الشهر ده', 'home.certInterestNext': 'الشهر الجاي', 'home.certInterestNextOne': 'أقرب فايدة: {name} · {date} · {amt}',
   'cert.section': 'الفائدة', 'cert.rate': 'نسبة الفائدة السنوية (%)', 'cert.every': 'بتتصرف كل', 'cert.monthly': 'شهر', 'cert.quarterly': '3 شهور', 'cert.semiannual': '6 شهور', 'cert.yearly': 'سنة', 'cert.maturity': 'في آخر المدة',
   'cert.first': 'أول فائدة بتاريخ', 'cert.start': 'تاريخ بداية الشهادة', 'cert.maturityDate': 'تاريخ الاستحقاق', 'cert.maturityOpt': 'تاريخ الاستحقاق (اختياري)',
   'cert.payTo': 'الفائدة بتتحط في', 'cert.reinvest': 'نفس الشهادة (تتراكم)', 'cert.fundFrom': 'اسحب المبلغ من حساب (اختياري، لشهادة جديدة)', 'cert.fundNone': 'لا',
@@ -275,6 +282,13 @@ const en = {
   'cert.changesSummary': '{u} updated · {a} new · total {total} (was {before}) · yearly interest ≈ {yearly}', 'cert.tableUpdated': '{u} certificates updated, {a} added',
 
   'cert.payToShort': 'Interest goes into', 'cert.allPayTo': 'Same payout account for all rows',
+
+  'cert.view.interest': 'Interest', 'cert.sort.interest': 'Interest', 'cert.monthlyEq': 'about {amt} interest a month',
+  'cert.int.range': 'Coming months', 'cert.int.m6': '6 months', 'cert.int.m12': '12 months', 'cert.int.m24': '24 months',
+  'cert.intTotal': 'Total expected interest', 'cert.intAvg': 'Monthly average', 'cert.intNext': 'Next payout', 'cert.intBest': 'Best month',
+  'cert.intHint': 'Each bar is the interest you will receive in that month, coloured by certificate. Amounts are estimates on the value of the certificates today (certificates that pay into themselves compound). Tap a month for its details.',
+  'cert.intByCert': 'By certificate', 'cert.intNone': 'No interest expected in this period.', 'cert.intPayouts': '{n} payouts', 'cert.intTo': 'Paid into {name}', 'cert.intCompound': 'Compounds in the certificate', 'cert.intMonthTotal': 'Total {month}',
+  'home.certInterest': 'Certificate interest coming', 'home.certInterestThis': 'Rest of this month', 'home.certInterestNext': 'Next month', 'home.certInterestNextOne': 'Next payout: {name} · {date} · {amt}',
   'cert.section': 'Interest', 'cert.rate': 'Annual interest rate (%)', 'cert.every': 'Paid every', 'cert.monthly': 'month', 'cert.quarterly': '3 months', 'cert.semiannual': '6 months', 'cert.yearly': 'year', 'cert.maturity': 'At maturity',
   'cert.first': 'First interest on', 'cert.start': 'Certificate start date', 'cert.maturityDate': 'Maturity date', 'cert.maturityOpt': 'Maturity date (optional)',
   'cert.payTo': 'Interest goes into', 'cert.reinvest': 'The certificate itself (compounds)', 'cert.fundFrom': 'Take the amount from an account (optional)', 'cert.fundNone': 'No',
