@@ -3,7 +3,7 @@ import { useApp } from './store.jsx';
 import { accountLedger, addMonths, balanceSeries, certReconcile, certSummary, fmt, isoDate, monthOf, monthRange, monthlyFlow, periodRange, sortCertRows } from './logic.js';
 import { BarChart, Field, Icon, TrendChart } from './ui.jsx';
 import { BalanceText, CreditMeter, certRateLine } from './AccountBits.jsx';
-import { CertLadder, CertTimeline, CertValues } from './CertCharts.jsx';
+import { CertInterest, CertLadder, CertTimeline, CertValues } from './CertCharts.jsx';
 import { draftInfo } from './CertSheets.jsx';
 
 const PRESETS = ['month', '3m', '6m', 'year', 'all', 'custom'];
@@ -75,7 +75,7 @@ export default function AccountPage({ acc, onBack, onEdit, onTransfer, onAdd, on
   const pickSort = (k) => {
     if (k === sortKey) return;
     setSortKey(k);
-    setSortDir(k === 'value' ? 'desc' : 'asc');
+    setSortDir(k === 'value' || k === 'interest' ? 'desc' : 'asc');
   };
   const stat = (key, value) => (
     <div className="stat"><div>{t(key)}</div><div dir="ltr">{value}</div></div>
@@ -135,23 +135,24 @@ export default function AccountPage({ acc, onBack, onEdit, onTransfer, onAdd, on
               </div>
               <div className="muted small bold">{t('cert.sortBy')}</div>
               <div className="chips" role="group" aria-label={t('cert.sortBy')}>
-                {['maturity', 'opening', 'value'].map((k) => (
+                {['maturity', 'opening', 'value', 'interest'].map((k) => (
                   <button key={k} className={'chip dark' + (sortKey === k ? ' on' : '')} onClick={() => pickSort(k)}>{t('cert.sort.' + k)}</button>
                 ))}
                 <button className="chip" onClick={() => setSortDir(sortDir === 'asc' ? 'desc' : 'asc')}>{t(sortDir === 'asc' ? 'cert.dirAsc' : 'cert.dirDesc')}</button>
               </div>
               <div className="seg" role="group">
-                {['timeline', 'values', 'ladder', 'none'].map((k) => (
+                {['timeline', 'values', 'ladder', 'interest', 'none'].map((k) => (
                   <button key={k} className={view === k ? 'on' : ''} onClick={() => setView(k)}>{t('cert.view.' + k)}</button>
                 ))}
               </div>
               {view !== 'none' && (
                 chartRows.length === 0 ? <div className="empty">{t('cert.chartEmpty')}</div> : (
                   <>
-                    <div className="muted small">{t('cert.' + (view === 'timeline' ? 'timelineHint' : view === 'values' ? 'valuesHint' : 'ladderHint'))}</div>
+                    {view !== 'interest' && <div className="muted small">{t('cert.' + (view === 'timeline' ? 'timelineHint' : view === 'values' ? 'valuesHint' : 'ladderHint'))}</div>}
                     {view === 'timeline' && <CertTimeline rows={chartRows} today={today} onOpen={onOpenCert} />}
                     {view === 'values' && <CertValues rows={chartRows} onOpen={onOpenCert} />}
                     {view === 'ladder' && <CertLadder rows={chartRows} today={today} />}
+                    {view === 'interest' && <CertInterest rows={chartRows} today={today} accId={acc.id} onOpen={onOpenCert} />}
                   </>
                 )
               )}

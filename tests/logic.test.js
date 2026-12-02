@@ -706,3 +706,49 @@ test('date math is exact in time zones with daylight saving', async () => {
     assert.deepEqual([out.points, out.first, out.last], [62, '2026-10-01', '2026-12-01'], tz);
   }
 });
+
+const certOf = (id, extra = {}) => ({ id, name: id, openingAmount: 0, rate: 12, rateBasis: 'year', every: 'monthly', startDate: '2026-01-10', firstDate: '2026-12-10', maturityDate: '2028-01-10', payoutAccountId: 'bank', paid: [], ...extra });
+
+test('projectPayouts: schedule after today, stops at maturity, compounds when paying into the certificate', () => {
+  const today = '2026-12-02';
+  const m = L.projectPayouts(certOf('a'), 100000, today, '2027-03-31');
+  assert.deepEqual(m.map((p) => [p.date, p.amount]), [['2026-12-10', 1000], ['2027-01-10', 1000], ['2027-02-10', 1000], ['2027-03-10', 1000]]);
+  assert.deepEqual(L.projectPayouts(certOf('a', { maturityDate: '2027-01-31' }), 100000, today, '2027-12-31').length, 2);
+  const c = L.projectPayouts(certOf('c', { payoutAccountId: '' }), 100000, today, '2027-02-28');
+  assert.deepEqual(c.map((p) => p.amount), [1000, 1010, 1020.1]);
+  const q = L.projectPayouts(certOf('q', { every: 'quarterly', firstDate: '2026-11-10' }), 100000, today, '2027-12-31');
+  assert.deepEqual(q.map((p) => p.date), ['2027-02-10', '2027-05-10', '2027-08-10', '2027-11-10']);
+  const mat = L.projectPayouts(certOf('x', { every: 'maturity', startDate: '2026-04-01', maturityDate: '2027-04-01' }), 50000, today, '2027-12-31');
+  assert.deepEqual(mat.map((p) => [p.date, p.amount]), [['2027-04-01', 6000]]);
+  assert.deepEqual(L.projectPayouts(certOf('x', { closed: true }), 1, today, '2030-01-01'), []);
+  assert.deepEqual(L.projectPayouts(certOf('x', { every: 'maturity', maturityDate: '2027-04-01' }), 50000, today, '2027-03-31'), []); // beyond the horizon
+});
+
+test('interestSchedule totals each of the next months and the payouts behind them', () => {
+  const rows = [
+    { cert: certOf('a', { rate: 12 }), balance: 100000, accId: 'c' },
+    { cert: certOf('b', { rate: 24, every: 'quarterly', firstDate: '2026-12-20' }), balance: 50000, accId: 'c' },
+    { cert: certOf('gone', { closed: true }), balance: 999999, accId: 'c' },
+  ];
+  const s = L.interestSchedule(rows, '2026-12-02', 4);
+  assert.deepEqual(s.months.map((m) => m.key), ['2026-12', '2027-01', '2027-02', '2027-03']);
+  assert.deepEqual(s.months.map((m) => m.total), [1000 + 3000, 1000, 1000, 1000 + 3000]);
+  assert.equal(s.total, 10000);
+  assert.equal(s.average, 2500);
+  assert.equal(s.best.key, '2026-12');
+  assert.deepEqual(s.months[0].items.map((i) => [i.certId, i.date, i.amount]), [['a', '2026-12-10', 1000], ['b', '2026-12-20', 3000]]);
+  assert.deepEqual(s.next && [s.next.certId, s.next.date], ['a', '2026-12-10']);
+  assert.equal(s.perCert.get('a'), 4000);
+  assert.deepEqual(L.interestSchedule([], '2026-12-02', 3).months.map((m) => m.total), [0, 0, 0]);
+});
+
+test('interestScheduleAll covers every active certificates account; sortCertRows can sort by interest', () => {
+  const acc = { id: 'c', type: 'certificate', openingBalance: 100000, certs: [certOf('a', { openingAmount: 100000 })] };
+  const archived = { id: 'old', type: 'certificate', archived: true, openingBalance: 5, certs: [certOf('z', { openingAmount: 5000 })] };
+  const s = L.interestScheduleAll([acc, archived, { id: 'bank', type: 'bank' }], [], [], '2026-12-02', 2);
+  assert.deepEqual(s.months.map((m) => m.total), [1000, 1000]);
+  assert.equal(s.months[0].items[0].accId, 'c');
+  const rows = [{ cert: { id: 'x' }, balance: 1, yearly: 10 }, { cert: { id: 'y' }, balance: 99, yearly: 500 }, { cert: { id: 'z' }, balance: 50, yearly: 70 }];
+  assert.equal(L.sortCertRows(rows, 'interest', 'desc').map((r) => r.cert.id).join(''), 'yzx');
+  assert.equal(L.sortCertRows(rows, 'interest', 'asc').map((r) => r.cert.id).join(''), 'xzy');
+});

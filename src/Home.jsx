@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { useApp } from './store.jsx';
 import {
   BUCKET_ORDER, accountSummary, addDays, addMonths, budgetStatus, categoryShares, creditStatus, currentMonth, daysSince, dueBucket, fmt, frequentCategories,
-  groupByDate, isoDate, lastEntry, monthOf, monthRange, monthlySeries, pctChange, savingsRate, spendPace, totals, unpaidForMonth,
+  groupByDate, interestScheduleAll, isoDate, lastEntry, monthOf, monthRange, monthlySeries, pctChange, savingsRate, spendPace, totals, unpaidForMonth,
 } from './logic.js';
 import { BarChart, Donut, Icon, MonthNav } from './ui.jsx';
 import AddSheet from './AddSheet.jsx';
@@ -53,6 +53,9 @@ export default function Home({ go }) {
 
   const accSummary = accountSummary(state.accounts, txs, state.transfers, today);
   const activeAccounts = accSummary.rows.filter((r) => !r.acc.archived);
+
+  const interest = interestScheduleAll(state.accounts, txs, state.transfers, today, 2);
+  const certNameOf = (id) => state.accounts.flatMap((a) => a.certs || []).find((c) => c.id === id)?.name || '';
 
   const budgets = budgetStatus(state.categories, txs, month);
 
@@ -184,6 +187,20 @@ export default function Home({ go }) {
             <button className="btn secondary small" onClick={() => go('accounts')}>{t('home.accountsBtn')}</button>
           </div>
         )
+      )}
+
+      {interest.total > 0 && (
+        <button className="card account-card" onClick={() => go('accounts')}>
+          <div className="row between">
+            <h3>{t('home.certInterest')}</h3>
+            <span className="bold" dir="ltr">{fmt(interest.total)} {cur}</span>
+          </div>
+          <div className="pair">
+            <div className="stat"><div>{t('home.certInterestThis')}</div><div dir="ltr">{fmt(interest.months[0].total)}</div></div>
+            <div className="stat"><div>{t('home.certInterestNext')}</div><div dir="ltr">{fmt(interest.months[1]?.total || 0)}</div></div>
+          </div>
+          {interest.next && <div className="small muted">{t('home.certInterestNextOne', { name: certNameOf(interest.next.certId), date: dayLabel(interest.next.date), amt: fmt(interest.next.amount) + ' ' + cur })}</div>}
+        </button>
       )}
 
       <div className="card">

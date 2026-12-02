@@ -221,3 +221,10 @@ input, select, textarea { font-family: inherit; font-size: 16px; color: var(--in
 .note-row .meter, .note-row .meter i { height: 6px; }
 .big-num small { font-size: 14px; font-weight: 500; }
 .stat .tag { display: inline-block; margin-top: 4px; }
+
+.int { display: flex; flex-direction: column; gap: 10px; }
+.int-month.open { background: var(--accent-soft); border-radius: 12px; padding-inline: 10px; }
+.int-detail { display: flex; flex-direction: column; gap: 2px; padding: 4px 10px 8px; background: var(--ground); border-radius: 0 0 12px 12px; }
+.int-line { display: flex; align-items: center; gap: 10px; background: none; border: 0; padding: 8px 0; color: var(--ink); text-align: start; width: 100%; font: inherit; cursor: pointer; font-size: 14px; }
+.card.inner { background: var(--ground); }
+.stat-sub { display: block; font-size: 11px; font-weight: 400; margin-top: 2px; }

@@ -798,15 +798,16 @@ export function parseCertCell(col, text) {
 // Sort certificate rows (from certSummary) by 'maturity' date, 'opening' date or 'value'.
 // Certificates without that date always go last, whichever direction is chosen.
 export function sortCertRows(rows, key, dir = 'asc') {
-  const val = (r) => (key === 'value' ? r.balance : key === 'opening' ? r.cert.startDate || '' : r.cert.maturityDate || '');
-  const missing = (r) => key !== 'value' && !val(r);
+  const numeric = key === 'value' || key === 'interest';
+  const val = (r) => (key === 'value' ? r.balance : key === 'interest' ? r.yearly : key === 'opening' ? r.cert.startDate || '' : r.cert.maturityDate || '');
+  const missing = (r) => !numeric && !val(r);
   return [...rows].sort((a, b) => {
     const ma = missing(a);
     const mb = missing(b);
     if (ma || mb) return ma === mb ? 0 : ma ? 1 : -1;
     const x = val(a);
     const y = val(b);
-    const c = key === 'value' ? x - y : x.localeCompare(y);
+    const c = numeric ? x - y : x.localeCompare(y);
     return dir === 'asc' ? c : -c;
   });
 }
@@ -1062,4 +1063,69 @@ export function largestEntries(txs, months, type, categoryId, n = 5) {
 export function sortItems(rows, key) {
   const val = { total: (r) => r.total, count: (r) => r.count, avg: (r) => r.avgPerMonth, change: (r) => (r.change === null ? -Infinity : r.change) }[key] || ((r) => r.total);
   return [...rows].sort((a, b) => val(b) - val(a) || b.total - a.total);
+}
+
+// ---- expected interest, month by month ----------------------------------------
+
+// The payouts of one certificate after `today` up to `endDate`, with amounts calculated on its current value.
+// A certificate that pays its interest into itself compounds: each payout raises the value used for the next one.
+export function projectPayouts(cert, balance, today, endDate) {
+  const out = [];
+  if (!cert || cert.closed || !(cert.rate > 0)) return out;
+  let bal = balance;
+  if (cert.every === 'maturity') {
+    if (cert.maturityDate && cert.maturityDate > today && cert.maturityDate <= endDate) out.push({ date: cert.maturityDate, amount: interestFor(cert, bal, cert.maturityDate) });
+    return out;
+  }
+  const step = EVERY_MONTHS[cert.every];
+  if (!step || !cert.firstDate) return out;
+  for (let k = 0; k < 600; k++) {
+    const d = addMonthsToDate(cert.firstDate, k * step);
+    if (d > endDate || (cert.maturityDate && d > cert.maturityDate)) break;
+    if (d <= today) continue;
+    const amount = interestFor(cert, bal, d);
+    out.push({ date: d, amount });
+    if (!cert.payoutAccountId) bal += amount;
+  }
+  return out;
+}
+
+// Interest expected in each of the next `months` months (this month first) over the given certificate rows
+// ({ cert, balance }). Each month has its total and the payouts behind it (certificate, date, amount, account).
+export function interestSchedule(rows, today, months = 12) {
+  const first = monthOf(today);
+  const keys = monthRange(first, addMonths(first, months - 1));
+  const byMonth = new Map(keys.map((k) => [k, { key: k, total: 0, items: [] }]));
+  const end = `${keys[keys.length - 1]}-31`;
+  const perCert = new Map();
+  for (const r of rows) {
+    if (r.cert.closed) continue;
+    for (const p of projectPayouts(r.cert, r.balance, today, end)) {
+      const m = byMonth.get(monthOf(p.date));
+      if (!m) continue;
+      m.total += p.amount;
+      m.items.push({ certId: r.cert.id, date: p.date, amount: p.amount, toId: r.cert.payoutAccountId || '', accId: r.accId });
+      perCert.set(r.cert.id, (perCert.get(r.cert.id) || 0) + p.amount);
+    }
+  }
+  const list = keys.map((k) => {
+    const m = byMonth.get(k);
+    m.items.sort((a, b) => a.date.localeCompare(b.date) || b.amount - a.amount);
+    m.total = round2(m.total);
+    return m;
+  });
+  const total = round2(list.reduce((a, m) => a + m.total, 0));
+  const best = list.reduce((b, m) => (m.total > (b?.total ?? 0) ? m : b), null);
+  const next = list.flatMap((m) => m.items).sort((a, b) => a.date.localeCompare(b.date))[0] || null;
+  return { months: list, total, average: total / months, best, next, perCert };
+}
+
+// Interest schedule across every certificates account (each row remembers its account).
+export function interestScheduleAll(accounts, txs, transfers, today, months = 12) {
+  const rows = [];
+  for (const acc of accounts) {
+    if (acc.type !== 'certificate' || acc.archived) continue;
+    for (const r of certSummary(acc, txs, transfers, today).rows) rows.push({ ...r, accId: acc.id });
+  }
+  return interestSchedule(rows, today, months);
 }
