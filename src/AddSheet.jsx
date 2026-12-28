@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { PALETTE, useApp } from './store.jsx';
 import { firstActiveAccount, fmt, isoDate, monthOf } from './logic.js';
 import { Field, Sheet, numericOnly, parseAmount } from './ui.jsx';
+import { RecurringForm } from './Payments.jsx';
 
 // `tx` edits an existing entry; `preset` pre-fills a new one (quick add / repeat last).
 export default function AddSheet({ tx, preset, defaultType = 'expense', onClose }) {
@@ -18,6 +19,7 @@ export default function AddSheet({ tx, preset, defaultType = 'expense', onClose 
   );
   const [recId, setRecId] = useState('');
   const [adding, setAdding] = useState(false);
+  const [makeRec, setMakeRec] = useState(false);
   const [newName, setNewName] = useState('');
 
   const cats = state.categories.filter((c) => c.type === type && (!c.archived || c.id === tx?.categoryId));
@@ -118,7 +120,19 @@ export default function AddSheet({ tx, preset, defaultType = 'expense', onClose 
         </Field>
       )}
       <button className="btn block" disabled={!valid} onClick={save}>{t(type === 'income' ? 'add.saveIncome' : 'add.saveExpense')}</button>
+      {editing && type === 'expense' && tx.type === 'expense' && !tx.recurringId && (
+        <button className="btn secondary" onClick={() => setMakeRec(true)}>{t('add.makeRecurring')}</button>
+      )}
+      {editing && tx.recurringId && <div className="muted small">{t('add.isRecurring', { name: state.recurring.find((r) => r.id === tx.recurringId)?.name ?? '' })}</div>}
       {editing && <button className="btn danger" onClick={remove}>{t('add.delete')}</button>}
+      {makeRec && (
+        <RecurringForm
+          prefill={{ name: (tx.note || '').trim() || catName(tx.categoryId), categoryId: tx.categoryId, amount: tx.amount, dueDay: Number(tx.date.slice(8, 10)), startMonth: monthOf(tx.date), accountId: tx.accountId }}
+          linkTx={tx}
+          onSaved={onClose}
+          onClose={() => setMakeRec(false)}
+        />
+      )}
     </Sheet>
   );
 }

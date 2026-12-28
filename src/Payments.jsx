@@ -5,23 +5,32 @@ import { MONTHS_SHORT, MONTH_INITIALS } from './i18n.js';
 import { Field, Icon, Sheet, numericOnly, parseAmount } from './ui.jsx';
 import PaySheet from './PaySheet.jsx';
 
-function RecurringForm({ rec, onClose }) {
-  const { state, dispatch, t, toast, catName, accName } = useApp();
-  const cats = state.categories.filter((c) => c.type === 'expense' && (!c.archived || c.id === rec?.categoryId));
-  const [name, setName] = useState(rec?.name ?? '');
-  const [categoryId, setCategoryId] = useState(rec?.categoryId ?? cats[0]?.id ?? '');
-  const [amount, setAmount] = useState(rec ? String(rec.amount) : '');
-  const [dueDay, setDueDay] = useState(String(rec?.dueDay ?? 1));
-  const [startMonth, setStartMonth] = useState(rec?.startMonth ?? currentMonth());
-  const [endMonth, setEndMonth] = useState(rec?.endMonth ?? '');
-  const [accountId, setAccountId] = useState(rec?.accountId ?? '');
+// Add or edit a recurring payment. `prefill` + `linkTx` start a new one from an entry that was already paid:
+// the form is filled from the entry, and the entry can be counted as the payment of its month.
+export function RecurringForm({ rec, prefill, linkTx, onSaved, onClose }) {
+  const { state, dispatch, t, toast, catName, accName, monthLabel } = useApp();
+  const base = rec ?? prefill;
+  const cats = state.categories.filter((c) => c.type === 'expense' && (!c.archived || c.id === base?.categoryId));
+  const [name, setName] = useState(base?.name ?? '');
+  const [categoryId, setCategoryId] = useState(base?.categoryId ?? cats[0]?.id ?? '');
+  const [amount, setAmount] = useState(base ? String(base.amount) : '');
+  const [dueDay, setDueDay] = useState(String(base?.dueDay ?? 1));
+  const [startMonth, setStartMonth] = useState(base?.startMonth ?? currentMonth());
+  const [endMonth, setEndMonth] = useState(base?.endMonth ?? '');
+  const [accountId, setAccountId] = useState(base?.accountId ?? '');
+  const [link, setLink] = useState(true);
   const value = parseAmount(amount);
   const day = Math.min(28, Math.max(1, parseInt(dueDay, 10) || 1));
   const valid = name.trim() && value > 0 && categoryId && startMonth && (!endMonth || endMonth >= startMonth);
+  const txMonth = linkTx ? linkTx.date.slice(0, 7) : null;
+  const canLink = !rec && !!linkTx && startMonth && txMonth >= startMonth && (!endMonth || txMonth <= endMonth);
 
   const save = () => {
-    dispatch({ type: 'rec/save', rec: { ...(rec || {}), name: name.trim(), categoryId, amount: value, dueDay: day, startMonth, endMonth: endMonth || undefined, accountId: accountId || undefined } });
-    toast(t('rec.saved'));
+    const next = { ...(rec || {}), name: name.trim(), categoryId, amount: value, dueDay: day, startMonth, endMonth: endMonth || undefined, accountId: accountId || undefined };
+    if (canLink && link) dispatch({ type: 'rec/saveFromTx', rec: next, txId: linkTx.id });
+    else dispatch({ type: 'rec/save', rec: next });
+    toast(linkTx ? t('rec.createdFromEntry', { name: next.name }) : t('rec.saved'));
+    onSaved?.();
     onClose();
   };
   const remove = () => {
@@ -31,7 +40,7 @@ function RecurringForm({ rec, onClose }) {
   };
 
   return (
-    <Sheet title={rec ? t('rec.editTitle') : t('rec.newTitle')} onClose={onClose}>
+    <Sheet title={rec ? t('rec.editTitle') : linkTx ? t('rec.fromEntry') : t('rec.newTitle')} onClose={onClose}>
       <Field label={t('rec.name')}><input type="text" placeholder={t('rec.namePh')} value={name} onChange={(e) => setName(e.target.value)} /></Field>
       <Field label={t('add.category')}>
         <select value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
@@ -50,6 +59,12 @@ function RecurringForm({ rec, onClose }) {
       <Field label={t('rec.dueDay')}><input inputMode="numeric" value={dueDay} onChange={(e) => setDueDay(e.target.value.replace(/\D/g, '').slice(0, 2))} /></Field>
       <Field label={t('rec.starts')}><input type="month" value={startMonth} onChange={(e) => setStartMonth(e.target.value)} /></Field>
       <Field label={t('rec.ends')}><input type="month" value={endMonth} onChange={(e) => setEndMonth(e.target.value)} /></Field>
+      {canLink && (
+        <>
+          <Field label={t('rec.linkEntry', { month: monthLabel(txMonth) })}><input type="checkbox" checked={link} onChange={(e) => setLink(e.target.checked)} /></Field>
+          <div className="muted small">{t('rec.linkHint', { month: monthLabel(txMonth) })}</div>
+        </>
+      )}
       <button className="btn block" disabled={!valid} onClick={save}>{t('common.save')}</button>
       {rec && <button className="btn danger" onClick={remove}>{t('rec.delete')}</button>}
     </Sheet>
