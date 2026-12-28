@@ -13,6 +13,7 @@ Personal expense and income tracker. Installable web app (PWA) that works offlin
 - Multiple accounts (salary, cash, credit card, other banks) with transfers between them and the balance of each account as of any date
 - Quick entry of expenses and income with editable categories (Settings → Categories: add, edit, reorder, archive)
 - Turn any paid entry into a recurring payment (tap the entry, then "Turn into a recurring payment"): the recurring payment form opens filled from the entry, and the entry counts as the payment of its month
+- Recurring payments page: pick a month and see the total planned, paid and remaining; every payment with its amount, due day, account, category and status; sort, group by account or category, filter by account, category or status; list, calendar and charts views (planned vs paid per month, totals by account and category, biggest payments, month table, key numbers) with your choices saved
 - Recurring payments (installments, bills) with a 12-month paid / unpaid grid; marking a month paid creates the matching expense automatically
 - Home dashboard: net with month-over-month comparison, savings rate, daily average and month-end forecast, quick add (frequent categories, repeat last entry), per-category monthly budgets, 6-month trend, unpaid payments with one-tap Pay, entries grouped by day with filter and search, backup reminder
 - Arabic (RTL) and English UI, light / dark / auto theme (Settings → General)

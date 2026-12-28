@@ -1151,3 +1151,82 @@ export function saveRecurringFromTx(data, rec, txId) {
     transactions: data.transactions.map((t) => (t.id === txId ? { ...t, recurringId: id, month } : t)),
   };
 }
+
+// ---- recurring payments: monthly totals, breakdowns and stats ------------------------
+
+export const recActiveIn = (rec, month) => month >= rec.startMonth && (!rec.endMonth || month <= rec.endMonth);
+
+// For each month of `year`: what the active recurring payments add up to (planned), what was actually paid
+// (the amount of the entry that settled it), what is still unpaid up to `nowMonth`, and counts.
+export function recurringByMonth(recs, payments, txs, year, nowMonth) {
+  const txById = new Map(txs.map((t) => [t.id, t]));
+  return Array.from({ length: 12 }, (_, i) => {
+    const month = `${year}-${pad2(i + 1)}`;
+    const row = { month, planned: 0, paid: 0, unpaid: 0, left: 0, count: 0, paidCount: 0 };
+    for (const rec of recs) {
+      if (!recActiveIn(rec, month)) continue;
+      row.count += 1;
+      row.planned += rec.amount;
+      const p = payments[payKey(rec.id, month)];
+      if (p) {
+        row.paidCount += 1;
+        row.paid += txById.get(p.txId)?.amount ?? rec.amount;
+      } else {
+        row.left += rec.amount; // not paid yet (overdue, due now or coming)
+        if (month <= nowMonth) row.unpaid += rec.amount; // overdue or due now
+      }
+    }
+    return row;
+  });
+}
+
+// Group the payments active in `month` by `keyOf(rec)` (account, category...): total, count, share, the payments.
+export function recurringBreakdown(recs, month, keyOf) {
+  const groups = new Map();
+  let total = 0;
+  for (const rec of recs) {
+    if (!recActiveIn(rec, month)) continue;
+    const key = keyOf(rec);
+    const g = groups.get(key) || { key, total: 0, count: 0, items: [] };
+    g.total += rec.amount;
+    g.count += 1;
+    g.items.push(rec);
+    groups.set(key, g);
+    total += rec.amount;
+  }
+  return [...groups.values()].map((g) => ({ ...g, share: total ? g.total / total : 0 })).sort((a, b) => b.total - a.total);
+}
+
+// Headline numbers for a year: planned and paid in total, average and highest month, how many payments are
+// active, and how often they were paid on or before their due day (among the ones that were paid).
+export function recurringStats(recs, payments, txs, year, nowMonth) {
+  const months = recurringByMonth(recs, payments, txs, year, nowMonth);
+  const txById = new Map(txs.map((t) => [t.id, t]));
+  let onTime = 0;
+  let measured = 0;
+  for (const rec of recs) {
+    for (const m of months) {
+      const p = payments[payKey(rec.id, m.month)];
+      const tx = p && txById.get(p.txId);
+      if (!tx || !recActiveIn(rec, m.month)) continue;
+      measured += 1;
+      if (tx.date <= `${m.month}-${pad2(Math.min(rec.dueDay || 1, 28))}`) onTime += 1;
+    }
+  }
+  const planned = months.reduce((a, m) => a + m.planned, 0);
+  const paid = months.reduce((a, m) => a + m.paid, 0);
+  const best = months.reduce((b, m) => (m.planned > (b?.planned ?? 0) ? m : b), null);
+  const activeNow = recs.filter((r) => recActiveIn(r, months.some((m) => m.month === nowMonth) ? nowMonth : `${year}-01`)).length;
+  return { months, planned, paid, remaining: months.reduce((a, m) => a + m.left, 0), average: planned / 12, highest: best, activeNow, onTimeRate: measured ? Math.round((onTime / measured) * 100) : null, measured };
+}
+
+// Sort recurring payments for the list: 'due' (day of month), 'amount' (biggest first), 'name', 'account'.
+export function sortRecurring(recs, key, accName = () => '') {
+  const by = {
+    due: (a, b) => (a.dueDay || 1) - (b.dueDay || 1) || a.name.localeCompare(b.name),
+    amount: (a, b) => b.amount - a.amount || a.name.localeCompare(b.name),
+    name: (a, b) => a.name.localeCompare(b.name),
+    account: (a, b) => accName(a.accountId).localeCompare(accName(b.accountId)) || (a.dueDay || 1) - (b.dueDay || 1),
+  };
+  return [...recs].sort(by[key] || by.due);
+}
