@@ -46,6 +46,9 @@ const ar = {
   'an.share': '{pct}% من الإجمالي', 'an.total': 'الإجمالي', 'an.avg': 'متوسط شهري', 'an.count': 'عدد العمليات', 'an.highest': 'أكبر عملية', 'an.changeLabel': 'التغيّر', 'an.shareLabel': 'النسبة من الإجمالي',
   'an.where': 'اتصرف في إيه بالظبط', 'an.whereIncome': 'جاي منين بالظبط', 'an.noNote': '(من غير ملاحظة)', 'an.noteHint': 'اكتب ملاحظة في العمليات (مثلًا "غدا" أو "بنزين") عشان تتجمّع هنا.',
   'an.largest': 'أكبر العمليات', 'an.monthly': 'الشهور', 'an.itemsEmpty': 'مفيش بنود في الفترة دي.', 'an.allExpenseItems': 'كل بنود المصروفات', 'an.allIncomeItems': 'كل بنود الدخل', 'an.itemShare': 'من إجمالي الفترة',
+
+  'add.makeRecurring': 'حوّلها لدفعة ثابتة (فاتورة شهرية)', 'add.isRecurring': 'دي دفعة من الدفعة الثابتة «{name}».',
+  'rec.fromEntry': 'دفعة ثابتة من عملية', 'rec.linkEntry': 'احسب العملية دي كدفعة {month}', 'rec.linkHint': 'العملية اللي سجلتها هتتعلّم إنها مدفوعة لشهر {month}، وباقي الشهور بتظهر في المدفوعات لحد ما تدفعها.', 'rec.createdFromEntry': 'اتعملت دفعة ثابتة: {name}',
   'nav.accounts': 'الحسابات',
   'acc.type.certificate': 'حساب شهادات',
   'acc.in': 'داخل', 'acc.out': 'خارج', 'acc.back': 'رجوع', 'acc.addEntry': '+ عملية', 'acc.period': 'الفترة',
@@ -227,6 +230,9 @@ const en = {
   'an.share': '{pct}% of total', 'an.total': 'Total', 'an.avg': 'Monthly average', 'an.count': 'Entries', 'an.highest': 'Biggest entry', 'an.changeLabel': 'Change', 'an.shareLabel': 'Share of total',
   'an.where': 'Where exactly it went', 'an.whereIncome': 'Where exactly it came from', 'an.noNote': '(no note)', 'an.noteHint': 'Add a note to your entries (e.g. "lunch" or "petrol") and they are grouped here.',
   'an.largest': 'Biggest entries', 'an.monthly': 'Months', 'an.itemsEmpty': 'No items in this period.', 'an.allExpenseItems': 'All expense items', 'an.allIncomeItems': 'All income items', 'an.itemShare': 'of the period total',
+
+  'add.makeRecurring': 'Turn into a recurring payment (monthly bill)', 'add.isRecurring': 'This is a payment of the recurring payment "{name}".',
+  'rec.fromEntry': 'Recurring payment from an entry', 'rec.linkEntry': 'Count this entry as the {month} payment', 'rec.linkHint': 'The entry you logged is marked as paid for {month}; the other months show under Payments until you pay them.', 'rec.createdFromEntry': 'Recurring payment created: {name}',
   'nav.accounts': 'Accounts',
   'acc.type.certificate': 'Certificates account',
   'acc.in': 'In', 'acc.out': 'Out', 'acc.back': 'Back', 'acc.addEntry': '+ Entry', 'acc.period': 'Period',

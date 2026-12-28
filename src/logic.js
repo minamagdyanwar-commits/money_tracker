@@ -1129,3 +1129,25 @@ export function interestScheduleAll(accounts, txs, transfers, today, months = 12
   }
   return interestSchedule(rows, today, months);
 }
+
+// ---- turning an entry into a recurring payment ------------------------------------
+
+// Creates the recurring payment `rec` and, when the entry's month is inside its range and not paid yet,
+// counts the entry as that month's payment (so the entry shows as paid and later months show as due).
+export function saveRecurringFromTx(data, rec, txId) {
+  const id = rec.id || newId();
+  const saved = { ...rec, id };
+  const recurring = data.recurring.some((r) => r.id === id) ? data.recurring.map((r) => (r.id === id ? saved : r)) : [...data.recurring, saved];
+  const tx = data.transactions.find((t) => t.id === txId);
+  if (!tx) return { ...data, recurring };
+  const month = monthOf(tx.date);
+  const key = payKey(id, month);
+  const inRange = month >= saved.startMonth && (!saved.endMonth || month <= saved.endMonth);
+  if (!inRange || data.payments[key]) return { ...data, recurring };
+  return {
+    ...data,
+    recurring,
+    payments: { ...data.payments, [key]: { txId } },
+    transactions: data.transactions.map((t) => (t.id === txId ? { ...t, recurringId: id, month } : t)),
+  };
+}

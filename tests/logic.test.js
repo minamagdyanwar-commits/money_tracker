@@ -752,3 +752,32 @@ test('interestScheduleAll covers every active certificates account; sortCertRows
   assert.equal(L.sortCertRows(rows, 'interest', 'desc').map((r) => r.cert.id).join(''), 'yzx');
   assert.equal(L.sortCertRows(rows, 'interest', 'asc').map((r) => r.cert.id).join(''), 'xzy');
 });
+
+test('saveRecurringFromTx: the entry becomes the payment of its month, later months show as due', () => {
+  const tx = { id: 'x', type: 'expense', amount: 450, categoryId: 'c-bills', date: '2026-12-05', note: 'Internet', accountId: 'a' };
+  const data = { recurring: [], payments: {}, transactions: [tx] };
+  const rec = { name: 'Internet', categoryId: 'c-bills', amount: 450, dueDay: 5, startMonth: '2026-12' };
+  const out = L.saveRecurringFromTx(data, rec, 'x');
+  assert.equal(out.recurring.length, 1);
+  const id = out.recurring[0].id;
+  assert.ok(id);
+  assert.deepEqual(out.payments, { [`${id}|2026-12`]: { txId: 'x' } });
+  assert.deepEqual([out.transactions[0].recurringId, out.transactions[0].month], [id, '2026-12']);
+  assert.equal(L.recurringStatus(out.recurring[0], '2026-12', out.payments, '2026-12'), 'paid');
+  assert.equal(L.recurringStatus(out.recurring[0], '2027-01', out.payments, '2026-12'), 'upcoming');
+  assert.equal(L.recurringStatus(out.recurring[0], '2027-01', out.payments, '2027-01'), 'unpaid');
+  // starting after the entry's month: the recurring payment is created but the entry is not counted
+  const later = L.saveRecurringFromTx(data, { ...rec, startMonth: '2027-01' }, 'x');
+  assert.deepEqual(later.payments, {});
+  assert.equal(later.transactions[0].recurringId, undefined);
+  // ending before the entry's month, or an unknown entry id: same
+  assert.deepEqual(L.saveRecurringFromTx(data, { ...rec, startMonth: '2026-01', endMonth: '2026-11' }, 'x').payments, {});
+  assert.equal(L.saveRecurringFromTx(data, rec, 'nope').recurring.length, 1);
+  // an earlier start gives the months in between as unpaid, the entry's own month as paid
+  const early = L.saveRecurringFromTx(data, { ...rec, startMonth: '2026-10' }, 'x');
+  const r = early.recurring[0];
+  assert.deepEqual(['2026-10', '2026-11', '2026-12'].map((m) => L.recurringStatus(r, m, early.payments, '2026-12')), ['unpaid', 'unpaid', 'paid']);
+  // the month already has a payment: nothing is overwritten
+  const taken = L.saveRecurringFromTx({ ...data, payments: { 'r1|2026-12': { txId: 'other' } } }, { ...rec, id: 'r1' }, 'x');
+  assert.equal(taken.payments['r1|2026-12'].txId, 'other');
+});
