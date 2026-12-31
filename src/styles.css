@@ -144,7 +144,7 @@ input, select, textarea { font-family: inherit; font-size: 16px; color: var(--in
 .stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .stat { background: var(--card); border-radius: 14px; padding: 12px; }
 .stat div:first-child { font-size: 11px; color: var(--muted); }
-.stat div:last-child { font-size: 17px; font-weight: 700; }
+.stat > div:nth-child(2) { font-size: 17px; font-weight: 700; }
 .bar { height: 8px; border-radius: 4px; background: #ffffff26; }
 .bar > i { display: block; height: 8px; border-radius: 4px; background: var(--income); }
 .empty { text-align: center; color: var(--muted); font-size: 14px; padding: 18px 8px; }
@@ -167,7 +167,7 @@ input, select, textarea { font-family: inherit; font-size: 16px; color: var(--in
 .credit { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
 .hero .row b { font-size: 16px; }
 .stats.four { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.stat div:last-child { overflow-wrap: anywhere; }
+.stat > div:nth-child(2) { overflow-wrap: anywhere; }
 .bulk-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .mini { display: flex; flex-direction: column; gap: 2px; background: var(--ground); border-radius: 12px; padding: 6px 10px; min-width: 0; }
 .mini.wide { grid-column: 1 / -1; }
@@ -228,3 +228,21 @@ input, select, textarea { font-family: inherit; font-size: 16px; color: var(--in
 .int-line { display: flex; align-items: center; gap: 10px; background: none; border: 0; padding: 8px 0; color: var(--ink); text-align: start; width: 100%; font: inherit; cursor: pointer; font-size: 14px; }
 .card.inner { background: var(--ground); }
 .stat-sub { display: block; font-size: 11px; font-weight: 400; margin-top: 2px; }
+
+.month-strip { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; flex: none; scrollbar-width: none; }
+.mchip { flex: none; min-width: 50px; position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 8px; border-radius: 12px; border: 1.5px solid var(--border); background: var(--card); color: var(--ink); font-size: 11px; }
+.mchip b { font-size: 12px; }
+.mchip.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.mdot { position: absolute; top: 4px; inset-inline-end: 5px; width: 7px; height: 7px; border-radius: 50%; background: var(--danger); }
+.mchip.on .mdot { background: #fff; }
+.pay-row { display: flex; align-items: center; gap: 4px; border-bottom: 1px solid var(--line); }
+.pay-row:last-child { border-bottom: 0; }
+.pay-main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; background: none; border: 0; padding: 10px 0; color: var(--ink); text-align: start; font: inherit; }
+.pay-amt { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+.group-head { font-size: 12px; font-weight: 700; color: var(--muted); padding: 10px 0 2px; }
+.table-scroll { overflow-x: auto; }
+.mini-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.mini-table th { text-align: start; font-size: 11px; color: var(--muted); font-weight: 600; padding: 6px 4px; }
+.mini-table td { padding: 7px 4px; border-top: 1px solid var(--line); }
+.mini-table tr.on td { background: var(--accent-soft); }
+.mini-table tr.total td { font-weight: 700; border-top: 2px solid var(--border); }

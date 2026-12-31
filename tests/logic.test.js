@@ -781,3 +781,56 @@ test('saveRecurringFromTx: the entry becomes the payment of its month, later mon
   const taken = L.saveRecurringFromTx({ ...data, payments: { 'r1|2026-12': { txId: 'other' } } }, { ...rec, id: 'r1' }, 'x');
   assert.equal(taken.payments['r1|2026-12'].txId, 'other');
 });
+
+const mkRec = (id, extra = {}) => ({ id, name: id, categoryId: 'c-bills', amount: 100, dueDay: 5, startMonth: '2026-01', accountId: 'a1', ...extra });
+
+test('recurringByMonth totals the planned, paid and unpaid amounts of each month', () => {
+  const recs = [mkRec('r1', { amount: 1000 }), mkRec('r2', { amount: 400, startMonth: '2026-03', endMonth: '2026-09' }), mkRec('r3', { amount: 50, startMonth: '2027-01' })];
+  const txs = [{ id: 't1', amount: 980 }, { id: 't2', amount: 410 }];
+  const payments = { 'r1|2026-10': { txId: 't1' }, 'r2|2026-09': { txId: 't2' } };
+  const m = L.recurringByMonth(recs, payments, txs, 2026, '2026-10');
+  assert.equal(m.length, 12);
+  assert.deepEqual([m[0].planned, m[0].count], [1000, 1]);
+  assert.deepEqual([m[2].planned, m[2].count], [1400, 2]); // March: r1 + r2
+  assert.equal(m[9].planned, 1000); // October: r2 ended in September
+  assert.deepEqual([m[9].paid, m[9].paidCount, m[9].unpaid], [980, 1, 0]);
+  assert.deepEqual([m[8].paid, m[8].unpaid], [410, 1000]); // September: r2 paid (actual 410), r1 unpaid
+  assert.equal(m[10].unpaid, 0); // November is after "now": not overdue yet
+  assert.deepEqual([m[10].left, m[9].left, m[8].left], [1000, 0, 1000]); // left = not paid yet, overdue or coming
+  assert.equal(L.recurringByMonth(recs, payments, txs, 2027, '2026-10')[0].planned, 1050);
+});
+
+test('recurringBreakdown groups the month by account or category with totals and shares', () => {
+  const recs = [mkRec('a', { amount: 600, accountId: 'bank' }), mkRec('b', { amount: 300, accountId: 'card', categoryId: 'c-fun' }), mkRec('c', { amount: 100, accountId: 'bank' }), mkRec('old', { amount: 999, accountId: 'bank', endMonth: '2026-05' })];
+  const byAcc = L.recurringBreakdown(recs, '2026-10', (r) => r.accountId || '');
+  assert.deepEqual(byAcc.map((g) => [g.key, g.total, g.count]), [['bank', 700, 2], ['card', 300, 1]]);
+  assert.equal(byAcc[0].share, 0.7);
+  assert.deepEqual(L.recurringBreakdown(recs, '2026-10', (r) => r.categoryId).map((g) => [g.key, g.total]), [['c-bills', 700], ['c-fun', 300]]);
+  assert.deepEqual(L.recurringBreakdown(recs, '2026-03', (r) => r.accountId).map((g) => g.total), [1699, 300]);
+});
+
+test('recurringStats: yearly numbers and the on-time rate', () => {
+  const recs = [mkRec('r1', { amount: 100, dueDay: 10 }), mkRec('r2', { amount: 300, dueDay: 1 })];
+  const txs = [{ id: 'a', amount: 100, date: '2026-10-08' }, { id: 'b', amount: 300, date: '2026-10-03' }, { id: 'c', amount: 100, date: '2026-09-10' }];
+  const payments = { 'r1|2026-10': { txId: 'a' }, 'r2|2026-10': { txId: 'b' }, 'r1|2026-09': { txId: 'c' } };
+  const s = L.recurringStats(recs, payments, txs, 2026, '2026-10');
+  assert.equal(s.planned, 12 * 400);
+  assert.equal(s.paid, 500);
+  assert.equal(s.remaining, 12 * 400 - (100 + 300 + 100)); // the planned amount of every payment not paid yet
+  assert.equal(s.average, 400);
+  assert.equal(s.highest.planned, 400);
+  assert.equal(s.activeNow, 2);
+  assert.equal(s.measured, 3);
+  assert.equal(s.onTimeRate, 67); // r1 on time twice (8th, 10th), r2 paid on the 3rd for a due day of the 1st
+  assert.equal(L.recurringStats([], {}, [], 2026, '2026-10').onTimeRate, null);
+});
+
+test('sortRecurring by due day, amount, name or account', () => {
+  const recs = [mkRec('b', { amount: 50, dueDay: 20, accountId: 'z' }), mkRec('a', { amount: 900, dueDay: 5, accountId: 'y' }), mkRec('c', { amount: 300, dueDay: 12, accountId: 'x' })];
+  const names = { x: 'Cash', y: 'Bank', z: 'Card' };
+  const ids = (k) => L.sortRecurring(recs, k, (id) => names[id] || '').map((r) => r.id).join('');
+  assert.equal(ids('due'), 'acb');
+  assert.equal(ids('amount'), 'acb');
+  assert.equal(ids('name'), 'abc');
+  assert.deepEqual(L.sortRecurring(recs, 'account', (id) => names[id]).map((r) => names[r.accountId]), ['Bank', 'Card', 'Cash']);
+});
