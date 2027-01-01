@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { useApp } from './store.jsx';
 import { accountLedger, addMonths, balanceSeries, certReconcile, certSummary, creditStatus, fmt, isoDate, monthOf, monthRange, monthlyFlow, pendingForAccount, periodRange, sortCertRows } from './logic.js';
 import { BarChart, Field, Icon, TrendChart } from './ui.jsx';
-import { BalanceText, CreditMeter, certRateLine } from './AccountBits.jsx';
+import { AccountTile, BalanceText, CreditMeter, certRateLine } from './AccountBits.jsx';
 import { CertInterest, CertLadder, CertTimeline, CertValues } from './CertCharts.jsx';
 import { draftInfo } from './CertSheets.jsx';
 import OverrideSheet from './Override.jsx';
@@ -89,7 +89,7 @@ export default function AccountPage({ acc, onBack, onEdit, onTransfer, onAdd, on
     <div className="screen">
       <div className="row between">
         <button className="iconbtn" aria-label={t('acc.back')} onClick={onBack}><Icon name="left" size={22} className="flip" /></button>
-        <div className="h1 grow" style={{ textAlign: 'center' }}>{accName(acc.id)}</div>
+        <div className="h1 grow row" style={{ justifyContent: 'center' }}><AccountTile acc={acc} size={32} />{accName(acc.id)}</div>
         <span style={{ width: 44 }} />
       </div>
 

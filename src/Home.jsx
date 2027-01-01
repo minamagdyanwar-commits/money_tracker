@@ -6,7 +6,7 @@ import {
 } from './logic.js';
 import { BarChart, Donut, Icon, MonthNav } from './ui.jsx';
 import AddSheet from './AddSheet.jsx';
-import { BalanceText } from './AccountBits.jsx';
+import { AccountTile, BalanceText } from './AccountBits.jsx';
 import PaySheet, { defaultPayDate } from './PaySheet.jsx';
 import { exportBackup } from './backup.js';
 
@@ -168,7 +168,7 @@ export default function Home({ go }) {
           <div className="acc-list">
             {activeAccounts.slice(0, 5).map((r) => (
               <div key={r.acc.id} className="acc-row">
-                <span className="dot" style={{ background: r.acc.color, width: 10, height: 10 }} />
+                <AccountTile acc={r.acc} size={36} />
                 <span className="grow">
                   {accName(r.acc.id)}
                   {creditStatus(r.acc, r.balance) && (

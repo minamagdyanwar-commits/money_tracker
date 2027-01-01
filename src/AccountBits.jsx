@@ -1,5 +1,16 @@
 import { useApp } from './store.jsx';
+import { Icon } from './ui.jsx';
 import { certSummary, creditStatus, fmt, isoDate } from './logic.js';
+
+const TYPE_ICON = { bank: 'bank', cash: 'cash', credit: 'card', savings: 'savings', certificate: 'pct' };
+// A rounded tile in the account's colour with an icon for its type (bank, cash, card, savings, certificates).
+export function AccountTile({ acc, size = 44 }) {
+  return (
+    <span aria-hidden="true" style={{ width: size, height: size, borderRadius: Math.round(size * 0.32), background: acc.color + '24', color: acc.color, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flex: 'none' }}>
+      <Icon name={TYPE_ICON[acc.type] || 'bank'} size={Math.round(size * 0.5)} sw={1.9} />
+    </span>
+  );
+}
 
 export const ACCOUNT_TYPES = ['bank', 'cash', 'credit', 'savings', 'certificate'];
 // The first-run setup only asks for plain accounts; certificates are added later from Accounts.
