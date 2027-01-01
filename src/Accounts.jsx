@@ -51,7 +51,10 @@ function AccountForm({ acc, onClose }) {
     onClose();
   };
   const remove = () => {
-    if (!window.confirm(t('acc.confirmDelete'))) return;
+    const n = state.transactions.filter((x) => x.accountId === acc.id).length;
+    const m = state.transfers.filter((x) => x.fromId === acc.id || x.toId === acc.id).length;
+    const r = state.recurring.filter((x) => x.accountId === acc.id).length;
+    if (!window.confirm(n + m + r > 0 ? t('acc.confirmDeleteAll', { n, m, r }) : t('acc.confirmDelete'))) return;
     dispatch({ type: 'acc/delete', id: acc.id });
     onClose();
   };
@@ -105,8 +108,8 @@ function AccountForm({ acc, onClose }) {
           {acc.archived ? t('acc.restore') : t('acc.archive')}
         </button>
       )}
-      {editing && !used && state.accounts.length > 1 && <button className="btn danger" onClick={remove}>{t('acc.delete')}</button>}
-      {used && <div className="muted small">{t('acc.inUse')}</div>}
+      {editing && state.accounts.length > 1 && <button className="btn danger" onClick={remove}>{t(used ? 'acc.deleteAll' : 'acc.delete')}</button>}
+      {editing && state.accounts.length <= 1 && <div className="muted small">{t('acc.lastOne')}</div>}
     </Sheet>
   );
 }

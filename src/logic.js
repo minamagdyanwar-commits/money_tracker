@@ -264,7 +264,23 @@ export function accountBalance(acc, txs, transfers, asOf) {
     if (tr.toId === acc.id) balance += tr.amount;
     if (tr.fromId === acc.id) balance -= tr.amount;
   }
+  // value overrides: corrections logged when the balance had slipped and the cause was unknown
+  for (const a of acc.adjustments || []) if (a.date <= asOf) balance += a.delta;
   return balance;
+}
+
+// What the account balance has to be for a typed figure: the balance itself, the amount owed on a card,
+// or the amount still available on a card with a limit.
+export function balanceFromInput(acc, mode, value) {
+  if (mode === 'owed') return -value;
+  if (mode === 'available') return value - (acc.creditLimit || 0);
+  return value;
+}
+
+// Unpaid recurring payments of one account for `month` (YYYY-MM): money that is about to leave the account.
+export function pendingForAccount(recs, payments, txs, accId, month) {
+  const rows = recurringByMonth(recs.filter((r) => r.accountId === accId), payments, txs, Number(month.slice(0, 4)), month);
+  return rows[Number(month.slice(5, 7)) - 1]?.left || 0;
 }
 
 // The opening balance that makes the account show `balance` on `date` (entries and transfers up to and including
@@ -303,8 +319,9 @@ export function accountSummary(accounts, txs, transfers, asOf) {
 }
 
 // Everything that moved money in or out of one account, newest first.
-export function accountActivity(accId, txs, transfers) {
+export function accountActivity(accId, txs, transfers, adjustments = []) {
   const items = [];
+  for (const a of adjustments) items.push({ kind: 'adjust', id: a.id, date: a.date, delta: a.delta, adj: a });
   for (const t of txs) {
     if (t.accountId === accId) items.push({ kind: 'tx', id: t.id, date: t.date, delta: t.type === 'income' ? t.amount : -t.amount, tx: t });
   }
@@ -340,7 +357,7 @@ export const diffDays = (a, b) => dayNum(b) - dayNum(a);
 // Every entry and transfer that touched the account between `from` and `to` (inclusive, '' = open ended),
 // oldest first, each with the account balance right after it. `opening` is the balance before `from`.
 export function accountLedger(acc, txs, transfers, from = '', to = '') {
-  const all = accountActivity(acc.id, txs, transfers).reverse(); // oldest first (stable for same-day items)
+  const all = accountActivity(acc.id, txs, transfers, acc.adjustments || []).reverse(); // oldest first (stable for same-day items)
   let running = acc.openingBalance || 0;
   const rows = [];
   let opening = running;

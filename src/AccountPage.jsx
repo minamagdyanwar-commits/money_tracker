@@ -1,10 +1,11 @@
 import { useMemo, useState } from 'react';
 import { useApp } from './store.jsx';
-import { accountLedger, addMonths, balanceSeries, certReconcile, certSummary, fmt, isoDate, monthOf, monthRange, monthlyFlow, periodRange, sortCertRows } from './logic.js';
+import { accountLedger, addMonths, balanceSeries, certReconcile, certSummary, creditStatus, fmt, isoDate, monthOf, monthRange, monthlyFlow, pendingForAccount, periodRange, sortCertRows } from './logic.js';
 import { BarChart, Field, Icon, TrendChart } from './ui.jsx';
 import { BalanceText, CreditMeter, certRateLine } from './AccountBits.jsx';
 import { CertInterest, CertLadder, CertTimeline, CertValues } from './CertCharts.jsx';
 import { draftInfo } from './CertSheets.jsx';
+import OverrideSheet from './Override.jsx';
 
 const PRESETS = ['month', '3m', '6m', 'year', 'all', 'custom'];
 const PAGE = 25;
@@ -12,7 +13,7 @@ const PAGE = 25;
 // One account in full: balance, certificate / card details, a period selector with summary and charts,
 // and the complete history (entries and transfers) with the balance after each, tap to edit.
 export default function AccountPage({ acc, onBack, onEdit, onTransfer, onAdd, onEditTx, onEditTransfer, onAddCert, onAddMany, onEditTable, onOpenCert, onBulkEdit, onBulkDelete }) {
-  const { state, t, catName, catColor, accName, dayLabel } = useApp();
+  const { state, dispatch, t, catName, catColor, accName, dayLabel } = useApp();
   const today = isoDate();
   const cur = state.settings.currency;
   const [preset, setPreset] = useState('3m');
@@ -27,6 +28,7 @@ export default function AccountPage({ acc, onBack, onEdit, onTransfer, onAdd, on
   const [sortDir, setSortDir] = useState('asc');
   const [view, setView] = useState('timeline');
   const [picked, setPicked] = useState([]);
+  const [overriding, setOverriding] = useState(false);
 
   const range = preset === 'custom' ? { from: customFrom, to: customTo } : periodRange(preset, today);
   const validRange = !range.from || !range.to || range.from <= range.to;
@@ -48,10 +50,10 @@ export default function AccountPage({ acc, onBack, onEdit, onTransfer, onAdd, on
   const flow = monthlyFlow(ledger.rows, months);
 
   const q = query.trim().toLowerCase();
-  const label = (r) => (r.kind === 'tx' ? catName(r.tx.categoryId) : t(r.delta > 0 ? 'tr.in' : 'tr.out', { name: accName(r.otherId) }));
-  const noteOf = (r) => (r.kind === 'tx' ? r.tx.note : r.transfer.note);
+  const label = (r) => (r.kind === 'adjust' ? t('ov.row') : r.kind === 'tx' ? catName(r.tx.categoryId) : t(r.delta > 0 ? 'tr.in' : 'tr.out', { name: accName(r.otherId) }));
+  const noteOf = (r) => (r.kind === 'adjust' ? r.adj.note : r.kind === 'tx' ? r.tx.note : r.transfer.note);
   const certIds = new Set((acc.certs || []).map((c) => c.id));
-  const certOf = (r) => { const id = r.kind === 'tx' ? r.tx.certId : r.transfer.certId; return certIds.has(id) ? id : 'none'; };
+  const certOf = (r) => { const id = r.kind === 'adjust' ? undefined : r.kind === 'tx' ? r.tx.certId : r.transfer.certId; return certIds.has(id) ? id : 'none'; };
   const rows = [...ledger.rows]
     .reverse()
     .filter((r) => (certFilter === 'all' || certOf(r) === certFilter) && (filter === 'all' || (filter === 'in' && r.delta > 0) || (filter === 'out' && r.delta < 0) || (filter === 'transfer' && r.kind === 'transfer')) && (!q || label(r).toLowerCase().includes(q) || (noteOf(r) || '').toLowerCase().includes(q)));
@@ -66,6 +68,8 @@ export default function AccountPage({ acc, onBack, onEdit, onTransfer, onAdd, on
   }
 
   const isCert = acc.type === 'certificate';
+  const cc = creditStatus(acc, nowBalance);
+  const pending = pendingForAccount(state.recurring, state.payments, state.transactions, acc.id, monthOf(today));
   const recon = isCert ? certReconcile(acc, state.transactions, state.transfers, today) : null;
   const draft = isCert ? draftInfo(acc.id) : null;
   const summary = isCert ? certSummary(acc, state.transactions, state.transfers, today) : null;
@@ -93,6 +97,16 @@ export default function AccountPage({ acc, onBack, onEdit, onTransfer, onAdd, on
         <div className="muted small">{t('acc.balance')} · {t('acc.type.' + acc.type)}{acc.archived ? ' ' + t('acc.archivedTag') : ''}</div>
         <div className="big-num"><BalanceText acc={acc} balance={nowBalance} cur={cur} /></div>
         <CreditMeter acc={acc} balance={nowBalance} cur={cur} />
+        {cc && (
+          <div className="stats four" style={{ marginTop: 10 }}>
+            <div className="stat"><div>{t('acc.owedAmt')}</div><div dir="ltr">{fmt(cc.owed)}</div></div>
+            <div className="stat"><div>{t('acc.available')}</div><div dir="ltr">{fmt(cc.available)}</div></div>
+            <div className="stat"><div>{t('acc.limitLabel')}</div><div dir="ltr">{fmt(cc.limit)}</div></div>
+            <div className="stat"><div>{t('acc.pending')}</div><div dir="ltr">{fmt(pending)}</div></div>
+          </div>
+        )}
+        {!cc && pending > 0 && <div className="small muted" style={{ marginTop: 8 }}>{t('acc.pending')}: <b dir="ltr">{fmt(pending)} {cur}</b></div>}
+        {cc && pending > 0 && <div className="small muted" style={{ marginTop: 6 }}>{t('acc.availAfter')}: <b dir="ltr">{fmt(cc.available - pending)} {cur}</b></div>}
       </div>
 
       <div className="chips">
@@ -100,8 +114,10 @@ export default function AccountPage({ acc, onBack, onEdit, onTransfer, onAdd, on
         <button className="btn small secondary" onClick={onTransfer}>{t('acc.transfer')}</button>
         {isCert && <button className="btn small secondary" onClick={onAddCert}>{t('cert.add')}</button>}
         {isCert && <button className="btn small secondary" onClick={onAddMany}>{t('cert.addMany')}</button>}
+        {!(isCert && acc.certs?.length) && <button className="btn small secondary" onClick={() => setOverriding(true)}>{t('ov.button')}</button>}
         <button className="btn small secondary" onClick={onEdit}>{t('common.edit')}</button>
       </div>
+      {overriding && <OverrideSheet acc={acc} onClose={() => setOverriding(false)} />}
 
       {draft && (
         <div className="card notice">
@@ -260,11 +276,12 @@ export default function AccountPage({ acc, onBack, onEdit, onTransfer, onAdd, on
               <div key={g.date} className="day">
                 <div className="day-head">{g.date === today ? t('home.today') : `${dayLabel(g.date)} ${g.date.slice(0, 4)}`}</div>
                 {g.items.map((r) => (
-                  <button key={r.kind + r.id + r.delta} className="item" onClick={() => (r.kind === 'tx' ? onEditTx(r.tx) : onEditTransfer(r.transfer))}>
+                  <button key={r.kind + r.id + r.delta} className="item" onClick={() => (r.kind === 'adjust' ? (window.confirm(t('ov.remove')) && dispatch({ type: 'acc/adjDelete', id: acc.id, adjId: r.id })) : r.kind === 'tx' ? onEditTx(r.tx) : onEditTransfer(r.transfer))}>
                     <span className="dot" style={{ background: r.kind === 'tx' ? catColor(r.tx.categoryId) : 'var(--muted)' }} />
                     <span className="grow">
                       <div>{label(r)}</div>
                       <div className="muted small">
+                        {r.kind === 'adjust' && <span className="tag" style={{ marginInlineEnd: 6 }}>{t('ov.rowDetail', { from: fmt(r.adj.from), to: fmt(r.adj.to) })}</span>}
                         {r.kind === 'tx' && r.tx.autoInterest && <span className="tag ok" style={{ marginInlineEnd: 6 }}>{t('acc.auto')}</span>}
                         {noteOf(r)}
                       </div>

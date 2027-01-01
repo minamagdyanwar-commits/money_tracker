@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useReducer, useRef, useState } from 'react';
 import { loadState, requestPersistence, saveState } from './db.js';
-import { INTEREST_CATEGORY, accountInUse, accrueInterest, applyCertTable, bulkEditCerts, deleteCert, deleteCerts, firstActiveAccount, isValidBackup, isoDate, migrateCertificates, monthOf, newId, payKey, redeemCertificate, saveCert, saveCerts, saveRecurringFromTx } from './logic.js';
+import { INTEREST_CATEGORY, accountBalance, accrueInterest, applyCertTable, bulkEditCerts, deleteCert, deleteCerts, firstActiveAccount, isValidBackup, isoDate, migrateCertificates, monthOf, newId, payKey, redeemCertificate, saveCert, saveCerts, saveRecurringFromTx } from './logic.js';
 import { DEFAULT_ACCOUNT_NAMES, DEFAULT_CATEGORY_NAMES, MONTHS, MONTHS_SHORT, detectLang, translate } from './i18n.js';
 
 export const DEFAULT_ACCOUNT_ID = 'acc-main';
@@ -56,9 +56,36 @@ export function reducer(state, action) {
     }
     case 'acc/archive':
       return { ...state, accounts: state.accounts.map((a) => (a.id === action.id ? { ...a, archived: action.archived } : a)) };
-    case 'acc/delete':
-      if (accountInUse(action.id, state.transactions, state.transfers, state.recurring) || state.accounts.length <= 1) return state;
-      return { ...state, accounts: state.accounts.filter((a) => a.id !== action.id) };
+    case 'acc/delete': {
+      // the last account stays; deleting one also removes its entries, its transfers and its recurring payments
+      if (state.accounts.length <= 1) return state;
+      const gone = new Set(state.transactions.filter((t) => t.accountId === action.id).map((t) => t.id));
+      const payments = {};
+      for (const [k, v] of Object.entries(state.payments || {})) if (!gone.has(v.txId)) payments[k] = v;
+      const goneRecs = new Set(state.recurring.filter((r) => r.accountId === action.id).map((r) => r.id));
+      for (const k of Object.keys(payments)) if (goneRecs.has(k.split('|')[0])) delete payments[k];
+      const accounts = state.accounts.filter((a) => a.id !== action.id);
+      return {
+        ...state,
+        accounts,
+        transactions: state.transactions.filter((t) => t.accountId !== action.id),
+        transfers: state.transfers.filter((t) => t.fromId !== action.id && t.toId !== action.id),
+        recurring: state.recurring.filter((r) => r.accountId !== action.id),
+        payments,
+        settings: state.settings.lastAccountId === action.id ? { ...state.settings, lastAccountId: firstActiveAccount(accounts) } : state.settings,
+      };
+    }
+    case 'acc/override': {
+      const acc = state.accounts.find((a) => a.id === action.id);
+      if (!acc) return state;
+      const from = accountBalance(acc, state.transactions, state.transfers, action.date);
+      const delta = Math.round((action.target - from) * 100) / 100;
+      if (Math.abs(delta) < 0.005) return state;
+      const adj = { id: newId(), date: action.date, delta, from, to: action.target, note: action.note || '' };
+      return { ...state, accounts: state.accounts.map((a) => (a.id === acc.id ? { ...a, adjustments: [...(a.adjustments || []), adj] } : a)) };
+    }
+    case 'acc/adjDelete':
+      return { ...state, accounts: state.accounts.map((a) => (a.id === action.id ? { ...a, adjustments: (a.adjustments || []).filter((x) => x.id !== action.adjId) } : a)) };
     case 'transfer/save': {
       const tr = action.transfer.id ? action.transfer : { ...action.transfer, id: newId() };
       return { ...state, transfers: upsert(state.transfers, tr) };

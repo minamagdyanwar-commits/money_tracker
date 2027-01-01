@@ -851,3 +851,19 @@ test('openingFromBalance: known balance on a date gives the opening that reprodu
   // credit card: owing 2000 on that day = balance -2000
   assert.equal(L.accountBalance({ ...acc, openingBalance: L.openingFromBalance(acc, txs, transfers, '2026-01-31', -2000) }, txs, transfers, '2026-01-31'), -2000);
 });
+
+test('value override: adjustments count in balance and ledger; owed/available modes; pending per account', () => {
+  const acc = { id: 'a', type: 'credit', creditLimit: 50000, openingBalance: -1000, adjustments: [{ id: 'j', date: '2026-03-01', delta: -500, from: -1000, to: -1500 }] };
+  assert.equal(L.accountBalance(acc, [], [], '2026-02-28'), -1000);
+  assert.equal(L.accountBalance(acc, [], [], '2026-03-01'), -1500);
+  const led = L.accountLedger(acc, [], [], '', '');
+  assert.equal(led.rows.length, 1);
+  assert.equal(led.rows[0].kind, 'adjust');
+  assert.equal(led.closing, -1500);
+  assert.equal(L.balanceFromInput(acc, 'owed', 2000), -2000);
+  assert.equal(L.balanceFromInput(acc, 'available', 45000), -5000);
+  assert.equal(L.balanceFromInput(acc, 'balance', 7), 7);
+  const recs = [{ id: 'r1', accountId: 'a', amount: 300, startMonth: '2026-01', day: 5 }, { id: 'r2', accountId: 'b', amount: 900, startMonth: '2026-01', day: 5 }];
+  const p = L.pendingForAccount(recs, {}, [], 'a', '2026-03');
+  assert.equal(p, 300);
+});
