@@ -267,6 +267,13 @@ export function accountBalance(acc, txs, transfers, asOf) {
   return balance;
 }
 
+// The opening balance that makes the account show `balance` on `date` (entries and transfers up to and including
+// that date are kept as they are). Used to correct a wrong starting balance from a figure you know for sure.
+export function openingFromBalance(acc, txs, transfers, date, balance) {
+  const net = accountBalance({ ...acc, openingBalance: 0 }, txs, transfers, date);
+  return Math.round((balance - net) * 100) / 100;
+}
+
 // Credit card against its limit: how much is owed, how much can still be used.
 // available = limit + balance, so a card with a credit balance (overpaid) has more than its limit.
 // Returns null for accounts that are not credit cards or have no limit set.
