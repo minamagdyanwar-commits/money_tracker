@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { PALETTE, useApp } from './store.jsx';
-import { accountInUse, accountSummary, deleteCerts, firstActiveAccount, fmt, isoDate } from './logic.js';
+import { accountBalance, accountInUse, accountSummary, deleteCerts, firstActiveAccount, fmt, isoDate, openingFromBalance } from './logic.js';
 import AddSheet from './AddSheet.jsx';
 import AccountPage from './AccountPage.jsx';
 import { ACCOUNT_TYPES, BalanceText, CertAccountInfo, CreditMeter } from './AccountBits.jsx';
@@ -20,6 +20,17 @@ function AccountForm({ acc, onClose }) {
   const cert = type === 'certificate';
   const used = editing && accountInUse(acc.id, state.transactions, state.transfers, state.recurring);
   const cur = state.settings.currency;
+  const [knownDate, setKnownDate] = useState(isoDate());
+  const [knownAmt, setKnownAmt] = useState('');
+  const signed = (v) => v.replace(/[^0-9.,-]/g, '');
+  const known = parseAmount(knownAmt);
+  const fromKnown = editing && !isNaN(known) ? openingFromBalance(acc, state.transactions, state.transfers, knownDate, credit ? -known : known) : null;
+  const nowBalance = editing ? accountBalance(acc, state.transactions, state.transfers, '9999-12-31') : 0;
+  const applyKnown = () => {
+    const v = credit ? -fromKnown : fromKnown;
+    setOpening(String(v));
+    setKnownAmt('');
+  };
 
   const save = () => {
     const amount = parseAmount(opening) || 0;
@@ -54,10 +65,24 @@ function AccountForm({ acc, onClose }) {
       </div>
       {!(cert && acc?.certs?.length) && (
         <>
-          <Field label={t(credit ? 'acc.openingOwed' : editing ? 'acc.openingEdit' : 'acc.opening', { cur })}>
-            <input inputMode="decimal" placeholder="0" value={opening} onChange={(e) => setOpening(numericOnly(e.target.value))} />
+          <Field label={t(credit ? (editing ? 'acc.openingOwedEdit' : 'acc.openingOwed') : editing ? 'acc.openingEdit' : 'acc.opening', { cur })}>
+            <input inputMode="decimal" placeholder="0" value={opening} onChange={(e) => setOpening(signed(e.target.value))} />
           </Field>
-          <div className="muted small">{t(credit ? 'acc.openingHintCredit' : 'acc.openingHint')}</div>
+          <div className="muted small">{t(editing ? 'acc.openingHintEdit' : credit ? 'acc.openingHintCredit' : 'acc.openingHint')}</div>
+          {editing && (
+            <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <div className="bold">{t('acc.known')}</div>
+              <div className="muted small">{t('acc.knownHint', { bal: fmt(nowBalance), cur })}</div>
+              <Field label={t('acc.knownDate')}><input type="date" value={knownDate} onChange={(e) => setKnownDate(e.target.value)} /></Field>
+              <Field label={t(credit ? 'acc.knownOwed' : 'acc.knownBal', { cur })}>
+                <input inputMode="decimal" placeholder="0" value={knownAmt} onChange={(e) => setKnownAmt(signed(e.target.value))} />
+              </Field>
+              {fromKnown !== null && knownDate && (
+                <div className="small">{t('acc.knownResult', { amt: fmt(credit ? -fromKnown : fromKnown), cur })}</div>
+              )}
+              <button className="btn secondary" disabled={fromKnown === null || !knownDate} onClick={applyKnown}>{t('acc.knownApply')}</button>
+            </div>
+          )}
         </>
       )}
       {credit && (

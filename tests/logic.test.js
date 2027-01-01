@@ -834,3 +834,20 @@ test('sortRecurring by due day, amount, name or account', () => {
   assert.equal(ids('name'), 'abc');
   assert.deepEqual(L.sortRecurring(recs, 'account', (id) => names[id]).map((r) => names[r.accountId]), ['Bank', 'Card', 'Cash']);
 });
+
+test('openingFromBalance: known balance on a date gives the opening that reproduces it, later entries still count', () => {
+  const acc = { id: 'a', openingBalance: 999999 };
+  const txs = [
+    { id: '1', date: '2026-01-05', type: 'income', amount: 5000, accountId: 'a' },
+    { id: '2', date: '2026-01-10', type: 'expense', amount: 700, accountId: 'a' },
+    { id: '3', date: '2026-02-01', type: 'expense', amount: 300, accountId: 'a' },
+  ];
+  const transfers = [{ id: 't', date: '2026-01-20', fromId: 'b', toId: 'a', amount: 1000 }];
+  const open = L.openingFromBalance(acc, txs, transfers, '2026-01-31', 10000);
+  assert.equal(open, 10000 - (5000 - 700 + 1000));
+  const fixed = { ...acc, openingBalance: open };
+  assert.equal(L.accountBalance(fixed, txs, transfers, '2026-01-31'), 10000);
+  assert.equal(L.accountBalance(fixed, txs, transfers, '2026-12-31'), 9700);
+  // credit card: owing 2000 on that day = balance -2000
+  assert.equal(L.accountBalance({ ...acc, openingBalance: L.openingFromBalance(acc, txs, transfers, '2026-01-31', -2000) }, txs, transfers, '2026-01-31'), -2000);
+});
