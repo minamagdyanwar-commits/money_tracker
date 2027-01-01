@@ -3,7 +3,7 @@ import { PALETTE, useApp } from './store.jsx';
 import { accountBalance, accountInUse, accountSummary, deleteCerts, firstActiveAccount, fmt, isoDate, openingFromBalance } from './logic.js';
 import AddSheet from './AddSheet.jsx';
 import AccountPage from './AccountPage.jsx';
-import { ACCOUNT_TYPES, BalanceText, CertAccountInfo, CreditMeter } from './AccountBits.jsx';
+import { ACCOUNT_TYPES, AccountTile, BalanceText, CertAccountInfo, CreditMeter } from './AccountBits.jsx';
 import { BulkCertSheet, BulkEditSheet, CertDetail, CertForm, RedeemSheet } from './CertSheets.jsx';
 import { Field, Icon, Sheet, numericOnly, parseAmount } from './ui.jsx';
 
@@ -185,7 +185,7 @@ export default function Accounts() {
 
   const Row = ({ r }) => (
     <button className="card account" style={{ opacity: r.acc.archived ? 0.55 : 1 }} onClick={() => setDetail(r.acc.id)}>
-      <span className="dot" style={{ background: r.acc.color }} />
+      <AccountTile acc={r.acc} />
       <span className="grow">
         <div className="bold">{accName(r.acc.id)} {r.acc.archived && <span className="muted small">{t('acc.archivedTag')}</span>}</div>
         <div className="muted small">{t('acc.type.' + r.acc.type)}</div>
